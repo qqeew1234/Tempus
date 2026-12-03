@@ -1,5 +1,5 @@
 import type { InterpolatedSky, WeatherCondition } from '../engine/skyPalette';
-import type { LocalTimeParts } from '../engine/solar';
+import { formatHourToHM, type LocalTimeParts } from '../engine/solar';
 import type { LocationInfo, WeatherSnapshot } from '../engine/weatherService';
 import { I18N, type Lang } from './i18n';
 
@@ -11,6 +11,12 @@ export interface HudUpdateInput {
   sky: InterpolatedSky;
   weather: WeatherSnapshot | null;
   effectiveCondition: WeatherCondition;
+  effectiveWindSpeedMs: number;
+  effectivePrecip: {
+    precipitationMm: number;
+    rainMm: number;
+    snowfallCm: number;
+  };
   isTestMode: boolean;
 }
 
@@ -39,7 +45,14 @@ export class HudController {
     }
 
     // 2. Top Dock Location & Language Buttons
-    this.setText('hud-location-name', input.location.name[input.lang]);
+    const countryName = input.location.country[input.lang]?.trim() || '';
+    const cityName = input.location.name[input.lang]?.trim() || '';
+    const fullLocation =
+      countryName && cityName && !cityName.includes(countryName)
+        ? `${countryName} · ${cityName}`
+        : cityName || countryName;
+
+    this.setText('hud-location-name', fullLocation);
     this.setText('weather-test-toggle-label', pack.testToggleLabel);
 
     const pulseEl = document.getElementById('live-pulse-bars');
@@ -64,13 +77,19 @@ export class HudController {
 
     const elevRounded = Math.round(input.solarElevationDeg);
     const elevSign = elevRounded >= 0 ? '+' : '';
-    this.setText('hud-solar-elev', `SUN ${elevSign}${elevRounded}°`);
+    const sunriseStr = formatHourToHM(input.weather?.sunriseHour ?? 6.78);
+    const sunsetStr = formatHourToHM(input.weather?.sunsetHour ?? 18.37);
+    this.setText(
+      'hud-solar-elev',
+      `${pack.solarElevationLabel} ${elevSign}${elevRounded}° · ${pack.sunriseLabel} ${sunriseStr} · ${pack.sunsetLabel} ${sunsetStr}`,
+    );
 
     const testBadge = document.getElementById('hud-test-badge');
     if (testBadge) {
       testBadge.classList.toggle('hidden', !input.isTestMode);
     }
 
+    this.setText('hud-date-line', input.timeParts.formattedDate[input.lang]);
     this.setText('hud-clock-hm', input.timeParts.formattedHM);
     this.setText('hud-clock-s', input.timeParts.formattedS);
     this.setText('hud-clock-tz', input.timeParts.tzAbbr);
@@ -79,10 +98,9 @@ export class HudController {
     // Concise live weather line
     const weatherLine = document.getElementById('hud-weather-line');
     if (weatherLine) {
-      const locName = input.location.name[input.lang];
       if (!input.weather) {
         weatherLine.innerHTML = `
-          <span>${locName}</span>
+          <span>${fullLocation}</span>
           <span class="opacity-40">·</span>
           <span>${pack.loadingWeather}</span>
         `;
@@ -91,15 +109,28 @@ export class HudController {
         const condLabel = input.isTestMode
           ? pack.conditions[input.effectiveCondition]
           : input.weather.label[input.lang];
-        const windStr = `${input.weather.windSpeedMs.toFixed(1)} ${pack.windUnit}`;
+        const windStr = `${pack.windLabel} ${input.effectiveWindSpeedMs.toFixed(1)} ${pack.windUnit}`;
+
+        const { snowfallCm, rainMm, precipitationMm } = input.effectivePrecip;
+        let precipStr = `${pack.precipLabel} 0 mm`;
+        if (snowfallCm > 0) {
+          precipStr = `${pack.snowLabel} ${snowfallCm.toFixed(1)} cm/h`;
+        } else if (rainMm > 0) {
+          precipStr = `${pack.rainLabel} ${rainMm.toFixed(1)} mm/h`;
+        } else if (precipitationMm > 0) {
+          precipStr = `${pack.precipLabel} ${precipitationMm.toFixed(1)} mm/h`;
+        }
+
         weatherLine.innerHTML = `
-          <span>${locName}</span>
+          <span>${fullLocation}</span>
           <span class="opacity-40">·</span>
           <span class="font-mono">${tempStr}</span>
           <span class="opacity-40">·</span>
           <span>${condLabel}</span>
           <span class="opacity-40">·</span>
           <span class="font-mono">${windStr}</span>
+          <span class="opacity-40">·</span>
+          <span class="font-mono">${precipStr}</span>
         `;
       }
     }

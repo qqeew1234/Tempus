@@ -6,6 +6,7 @@ export interface LocationInfo {
   isCurrentLocation: boolean;
   source?: 'gps' | 'ip' | 'default';
   name: { ko: string; en: string };
+  country: { ko: string; en: string };
   lat: number;
   lon: number;
   timeZone: string;
@@ -27,6 +28,8 @@ export interface WeatherSnapshot {
   windSpeedMs: number;
   windDirectionDeg: number;
   precipitationMm: number;
+  rainMm: number;
+  snowfallCm: number;
   isDay: boolean;
   sunriseHour: number;
   sunsetHour: number;
@@ -116,7 +119,10 @@ export function formatPlaceName(
   return c || l || s || null;
 }
 
-async function reverseGeocode(lat: number, lon: number): Promise<{ ko: string; en: string } | null> {
+async function reverseGeocode(
+  lat: number,
+  lon: number,
+): Promise<{ name: { ko: string; en: string }; country: { ko: string; en: string } } | null> {
   try {
     const [koRes, enRes] = await Promise.all([
       fetch(
@@ -139,11 +145,19 @@ async function reverseGeocode(lat: number, lon: number): Promise<{ ko: string; e
       enData?.locality,
       enData?.principalSubdivision,
     );
+    const koCountry = typeof koData?.countryName === 'string' ? koData.countryName.trim() : '';
+    const enCountry = typeof enData?.countryName === 'string' ? enData.countryName.trim() : '';
 
-    if (koName || enName) {
+    if (koName || enName || koCountry || enCountry) {
       return {
-        ko: koName || enName || '현재 위치',
-        en: enName || koName || 'Current Location',
+        name: {
+          ko: koName || enName || '현재 위치',
+          en: enName || koName || 'Current Location',
+        },
+        country: {
+          ko: koCountry || enCountry || '',
+          en: enCountry || koCountry || '',
+        },
       };
     }
   } catch {
@@ -191,16 +205,14 @@ export async function requestPreciseGeolocation(): Promise<LocationInfo | null> 
 
   const lat = pos.coords.latitude;
   const lon = pos.coords.longitude;
-  const names = (await reverseGeocode(lat, lon)) ?? {
-    ko: '현재 위치',
-    en: 'Current Location',
-  };
+  const geo = await reverseGeocode(lat, lon);
 
   return {
     id: 'current',
     isCurrentLocation: true,
     source: 'gps',
-    name: names,
+    name: geo?.name ?? { ko: '현재 위치', en: 'Current Location' },
+    country: geo?.country ?? { ko: '', en: '' },
     lat,
     lon,
     timeZone: browserTz,
@@ -218,15 +230,19 @@ export async function detectIpOrDefaultLocation(): Promise<LocationInfo> {
       const lat = Number(data.latitude);
       const lon = Number(data.longitude);
       if (Number.isFinite(lat) && Number.isFinite(lon)) {
-        const names = (await reverseGeocode(lat, lon)) ?? {
-          ko: data.city || '현재 위치',
-          en: data.city || 'Current Location',
-        };
+        const geo = await reverseGeocode(lat, lon);
         return {
           id: 'current',
           isCurrentLocation: true,
           source: 'ip',
-          name: names,
+          name: geo?.name ?? {
+            ko: data.city || '현재 위치',
+            en: data.city || 'Current Location',
+          },
+          country: geo?.country ?? {
+            ko: data.country || '',
+            en: data.country || '',
+          },
           lat,
           lon,
           timeZone: data.timezone || browserTz,
@@ -242,6 +258,7 @@ export async function detectIpOrDefaultLocation(): Promise<LocationInfo> {
     isCurrentLocation: true,
     source: 'default',
     name: { ...DEFAULT_CITY.name },
+    country: { ...DEFAULT_CITY.country },
     lat: DEFAULT_CITY.lat,
     lon: DEFAULT_CITY.lon,
     timeZone: DEFAULT_CITY.timeZone,
@@ -281,7 +298,7 @@ export async function fetchLiveWeather(
     `https://api.open-meteo.com/v1/forecast` +
     `?latitude=${encodeURIComponent(lat.toFixed(4))}` +
     `&longitude=${encodeURIComponent(lon.toFixed(4))}` +
-    `&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,precipitation,is_day` +
+    `&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,precipitation,rain,snowfall,is_day` +
     `&daily=sunrise,sunset` +
     `&wind_speed_unit=ms` +
     `&timezone=auto` +
@@ -309,6 +326,8 @@ export async function fetchLiveWeather(
     windSpeedMs: typeof cur.wind_speed_10m === 'number' ? cur.wind_speed_10m : 2,
     windDirectionDeg: typeof cur.wind_direction_10m === 'number' ? cur.wind_direction_10m : 220,
     precipitationMm: typeof cur.precipitation === 'number' ? cur.precipitation : 0,
+    rainMm: typeof cur.rain === 'number' ? cur.rain : 0,
+    snowfallCm: typeof cur.snowfall === 'number' ? cur.snowfall : 0,
     isDay: cur.is_day === 1,
     sunriseHour,
     sunsetHour,

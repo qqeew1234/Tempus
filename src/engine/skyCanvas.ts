@@ -5,6 +5,7 @@ export interface CanvasRenderState {
   hourFloat: number;
   sunriseHour: number;
   sunsetHour: number;
+  solarElevationDeg: number;
   isDay: boolean;
   condition: WeatherCondition;
   intensity: WeatherIntensity;
@@ -472,7 +473,15 @@ export class SkyCanvasEngine {
     );
 
     const bx = w * (0.08 + progress * 0.84);
-    const by = h * (0.58 - Math.sin(progress * Math.PI) * 0.44);
+    let by: number;
+    if (isSun) {
+      const elevNorm = Math.max(0, Math.min(1, state.solarElevationDeg / 75));
+      by = h * (0.64 - elevNorm * 0.52);
+    } else {
+      const nightDepth = Math.min(1, Math.abs(Math.min(0, state.solarElevationDeg)) / 45);
+      const moonArc = Math.sin(progress * Math.PI) * (0.55 + 0.45 * nightDepth);
+      by = h * (0.62 - moonArc * 0.46);
+    }
     const visibility = Math.max(0.15, 1 - cloudNorm * 0.78);
 
     if (isSun) {

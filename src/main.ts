@@ -60,7 +60,9 @@ function bootstrap(): void {
     location: {
       id: DEFAULT_CITY.id,
       isCurrentLocation: true,
+      source: 'default',
       name: { ...DEFAULT_CITY.name },
+      country: { ...DEFAULT_CITY.country },
       lat: DEFAULT_CITY.lat,
       lon: DEFAULT_CITY.lon,
       timeZone: DEFAULT_CITY.timeZone,
@@ -91,6 +93,9 @@ function bootstrap(): void {
     cloudCover: number;
     windSpeedMs: number;
     windDirectionDeg: number;
+    precipitationMm: number;
+    rainMm: number;
+    snowfallCm: number;
   } => {
     if (state.weatherOverride) {
       const cond = state.weatherOverride.condition;
@@ -119,12 +124,38 @@ function bootstrap(): void {
             : cond === 'snow'
               ? 3.2
               : 2.4;
+      const rainMm =
+        cond === 'thunderstorm'
+          ? intensity === 'heavy'
+            ? 18.0
+            : intensity === 'moderate'
+              ? 10.5
+              : 5.0
+          : cond === 'rain'
+            ? intensity === 'heavy'
+              ? 9.2
+              : intensity === 'moderate'
+                ? 3.6
+                : 0.8
+            : 0;
+      const snowfallCm =
+        cond === 'snow'
+          ? intensity === 'heavy'
+            ? 4.2
+            : intensity === 'moderate'
+              ? 1.8
+              : 0.5
+          : 0;
+      const precipitationMm = rainMm > 0 ? rainMm : snowfallCm > 0 ? snowfallCm * 1.2 : 0;
       return {
         condition: cond,
         intensity,
         cloudCover,
         windSpeedMs,
         windDirectionDeg: 225,
+        precipitationMm,
+        rainMm,
+        snowfallCm,
       };
     }
 
@@ -135,6 +166,9 @@ function bootstrap(): void {
         cloudCover: state.weather.cloudCover,
         windSpeedMs: state.weather.windSpeedMs,
         windDirectionDeg: state.weather.windDirectionDeg,
+        precipitationMm: state.weather.precipitationMm,
+        rainMm: state.weather.rainMm,
+        snowfallCm: state.weather.snowfallCm,
       };
     }
 
@@ -144,6 +178,9 @@ function bootstrap(): void {
       cloudCover: 12,
       windSpeedMs: 2.0,
       windDirectionDeg: 220,
+      precipitationMm: 0,
+      rainMm: 0,
+      snowfallCm: 0,
     };
   };
 
@@ -207,6 +244,7 @@ function bootstrap(): void {
       isCurrentLocation: false,
       source: 'default',
       name: { ...city.name },
+      country: { ...city.country },
       lat: city.lat,
       lon: city.lon,
       timeZone: city.timeZone,
@@ -324,6 +362,7 @@ function bootstrap(): void {
     }
 
     const eff = getEffectiveWeather();
+    const solarElev = getSolarElevationDeg(now, state.location.lat, state.location.lon);
     const sky = interpolateSky(displayHourFloat, state.keyframes, {
       condition: eff.condition,
       intensity: eff.intensity,
@@ -335,6 +374,7 @@ function bootstrap(): void {
       hourFloat: displayHourFloat,
       sunriseHour: state.weather?.sunriseHour ?? 6.78,
       sunsetHour: state.weather?.sunsetHour ?? 18.37,
+      solarElevationDeg: solarElev,
       isDay: sky.isDay,
       condition: eff.condition,
       intensity: eff.intensity,
@@ -358,7 +398,6 @@ function bootstrap(): void {
     if (hudDirty || timeParts.second !== lastHudSec || Math.abs(diff) > 0.002) {
       hudDirty = false;
       lastHudSec = timeParts.second;
-      const solarElev = getSolarElevationDeg(now, state.location.lat, state.location.lon);
       hud.update({
         lang: state.lang,
         location: state.location,
@@ -367,6 +406,12 @@ function bootstrap(): void {
         sky,
         weather: state.weather,
         effectiveCondition: eff.condition,
+        effectiveWindSpeedMs: eff.windSpeedMs,
+        effectivePrecip: {
+          precipitationMm: eff.precipitationMm,
+          rainMm: eff.rainMm,
+          snowfallCm: eff.snowfallCm,
+        },
         isTestMode: state.weatherOverride !== null,
       });
     }

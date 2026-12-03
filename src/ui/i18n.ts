@@ -5,7 +5,14 @@ export type Lang = 'ko' | 'en';
 export interface I18nPack {
   docTitle: string;
   loadingWeather: string;
+  solarElevationLabel: string;
+  sunriseLabel: string;
+  sunsetLabel: string;
+  windLabel: string;
   windUnit: string;
+  precipLabel: string;
+  rainLabel: string;
+  snowLabel: string;
   syncLive: (timeStr: string) => string;
   testModeLabel: string;
   testToggleLabel: string;
@@ -27,7 +34,14 @@ export const I18N: Record<Lang, I18nPack> = {
   ko: {
     docTitle: 'Tempus · 실시간 하늘과 날씨',
     loadingWeather: '실시간 날씨 동기화 중...',
+    solarElevationLabel: '태양 고도',
+    sunriseLabel: '일출',
+    sunsetLabel: '일몰',
+    windLabel: '풍속',
     windUnit: 'm/s',
+    precipLabel: '강수',
+    rainLabel: '강우',
+    snowLabel: '강설',
     syncLive: (t) => `실시간 · ${t} 동기화`,
     testModeLabel: '기상 테스트 모드',
     testToggleLabel: '기상 테스트',
@@ -65,7 +79,14 @@ export const I18N: Record<Lang, I18nPack> = {
   en: {
     docTitle: 'Tempus · Real-Time Sky & Weather',
     loadingWeather: 'Syncing live weather...',
+    solarElevationLabel: 'Solar Elev',
+    sunriseLabel: 'Sunrise',
+    sunsetLabel: 'Sunset',
+    windLabel: 'Wind',
     windUnit: 'm/s',
+    precipLabel: 'Precip',
+    rainLabel: 'Rain',
+    snowLabel: 'Snow',
     syncLive: (t) => `LIVE · Synced ${t}`,
     testModeLabel: 'Weather Test Mode',
     testToggleLabel: 'Weather Lab',

@@ -68,8 +68,8 @@
                   d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"
                 ></path>
               </svg>
-              <span id="hud-location-name" class="truncate max-w-[140px] sm:max-w-[200px]">
-                서울
+              <span id="hud-location-name" class="truncate max-w-[180px] sm:max-w-[280px]">
+                대한민국 · 서울
               </span>
               <span class="pulse-bars" id="live-pulse-bars" data-tone="live" aria-hidden="true">
                 <span class="pulse-bar"></span>
@@ -113,10 +113,10 @@
         >
           <!-- Minimal Sky & Weather Focal Readout -->
           <section class="hero-readable max-w-2xl pb-2 sm:pb-4">
-            <div class="flex items-center gap-2.5 font-mono text-xs tracking-[0.14em] ui-ink-muted">
+            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs tracking-[0.08em] ui-ink-muted">
               <span id="hud-phase-index">04/10</span>
               <span class="opacity-40">·</span>
-              <span id="hud-solar-elev">SUN +18°</span>
+              <span id="hud-solar-elev">태양 고도 +18° · 일출 06:47 · 일몰 18:22</span>
               <span
                 id="hud-test-badge"
                 class="hidden px-2 py-0.5 rounded-full text-[10px] font-semibold tracking-wider uppercase test-badge"
@@ -125,7 +125,12 @@
               </span>
             </div>
 
-            <div class="mt-2 flex items-baseline gap-2.5 sm:gap-3.5">
+            <p
+              id="hud-date-line"
+              class="mt-2.5 text-sm sm:text-base font-medium ui-ink-sub"
+            ></p>
+
+            <div class="mt-1.5 flex items-baseline gap-2.5 sm:gap-3.5">
               <h1
                 id="hud-clock-hm"
                 class="font-mono text-[clamp(3.6rem,11vw,6.8rem)] font-medium tracking-[-0.04em] leading-none ui-ink tabular-nums"

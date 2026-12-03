@@ -5,6 +5,7 @@ export interface LocalTimeParts {
   hourFloat: number;
   formattedHM: string;
   formattedS: string;
+  formattedDate: { ko: string; en: string };
   tzAbbr: string;
 }
 
@@ -54,6 +55,28 @@ export function getLocalTimeParts(date: Date, timeZone: string): LocalTimeParts 
   const formattedHM = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
   const formattedS = String(second).padStart(2, '0');
 
+  let dateKo = '';
+  let dateEn = '';
+  try {
+    dateKo = new Intl.DateTimeFormat('ko-KR', {
+      timeZone,
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      weekday: 'long',
+    }).format(date);
+    dateEn = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(date);
+  } catch {
+    dateKo = date.toLocaleDateString('ko-KR');
+    dateEn = date.toLocaleDateString('en-US');
+  }
+
   return {
     hour,
     minute,
@@ -61,8 +84,17 @@ export function getLocalTimeParts(date: Date, timeZone: string): LocalTimeParts 
     hourFloat,
     formattedHM,
     formattedS,
+    formattedDate: { ko: dateKo, en: dateEn },
     tzAbbr,
   };
+}
+
+export function formatHourToHM(hourFloat: number): string {
+  const wrapped = ((hourFloat % 24) + 24) % 24;
+  const totalMin = Math.round(wrapped * 60) % (24 * 60);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
 /**
