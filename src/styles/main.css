@@ -1,0 +1,435 @@
+@import "tailwindcss";
+
+:root {
+  --font-sans: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui,
+    sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html {
+  font-family: var(--font-sans);
+  background-color: #04060f;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: transparent;
+  margin: 0;
+  padding: 0;
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* Adaptive Ink & Glass Tokens based on live sky luminance */
+body[data-sky-tone='dark'] {
+  --ink-primary: rgba(244, 248, 255, 0.96);
+  --ink-secondary: rgba(220, 232, 248, 0.84);
+  --ink-muted: rgba(196, 212, 234, 0.72);
+  --dock-bg: rgba(8, 14, 28, 0.44);
+  --dock-border: rgba(186, 212, 244, 0.16);
+  --pill-bg: rgba(186, 212, 244, 0.12);
+  --pill-hover: rgba(186, 212, 244, 0.22);
+  --pill-border: rgba(186, 212, 244, 0.24);
+  --panel-bg: rgba(10, 16, 30, 0.82);
+  --accent-glow: #7dd3fc;
+  color: var(--ink-primary);
+}
+
+body[data-sky-tone='light'] {
+  --ink-primary: rgba(15, 23, 42, 0.92);
+  --ink-secondary: rgba(30, 41, 59, 0.8);
+  --ink-muted: rgba(51, 65, 85, 0.72);
+  --dock-bg: rgba(248, 251, 255, 0.36);
+  --dock-border: rgba(15, 23, 42, 0.12);
+  --pill-bg: rgba(15, 23, 42, 0.07);
+  --pill-hover: rgba(15, 23, 42, 0.14);
+  --pill-border: rgba(15, 23, 42, 0.16);
+  --panel-bg: rgba(248, 251, 255, 0.88);
+  --accent-glow: #0284c7;
+  color: var(--ink-primary);
+}
+
+.ui-ink {
+  color: var(--ink-primary);
+}
+
+.ui-ink-sub {
+  color: var(--ink-secondary);
+}
+
+.ui-ink-muted {
+  color: var(--ink-muted);
+}
+
+.hero-readable {
+  text-shadow: 0 2px 18px rgba(4, 10, 24, 0.28);
+}
+
+body[data-sky-tone='light'] .hero-readable {
+  text-shadow: 0 1px 14px rgba(255, 255, 255, 0.45);
+}
+
+.ui-dock-top {
+  background: var(--dock-bg);
+  border-bottom: 1px solid var(--dock-border);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  transition: background-color 0.4s ease, border-color 0.4s ease;
+}
+
+.ui-dock-bottom {
+  background: var(--dock-bg);
+  border-top: 1px solid var(--dock-border);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  transition: background-color 0.4s ease, border-color 0.4s ease;
+}
+
+.brand-mark {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--accent-glow);
+  box-shadow: 0 0 12px var(--accent-glow);
+  flex-shrink: 0;
+}
+
+.dock-pill {
+  background: var(--pill-bg);
+  border: 1px solid var(--pill-border);
+  color: var(--ink-primary);
+  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
+}
+
+.dock-pill:hover {
+  background: var(--pill-hover);
+}
+
+.dock-pill:active {
+  transform: scale(0.97);
+}
+
+.test-badge {
+  background: rgba(251, 191, 36, 0.2);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+}
+
+body[data-sky-tone='light'] .test-badge {
+  background: rgba(217, 119, 6, 0.16);
+  border: 1px solid rgba(217, 119, 6, 0.45);
+  color: #92400e;
+}
+
+/* Cursor Glow */
+.mouse-light {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 280px;
+  height: 280px;
+  border-radius: 9999px;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+  will-change: transform;
+}
+
+/* Stage Blur when Modal Open */
+#main-stage-content {
+  transition: filter 0.25s ease, opacity 0.25s ease, transform 0.25s ease;
+}
+
+#main-stage-content[data-blurred='true'] {
+  filter: blur(16px);
+  opacity: 0.28;
+  pointer-events: none;
+  transform: scale(0.985);
+}
+
+/* Language & Nav Underline Trigger (yunyun.page style) */
+.obs-trigger-btn {
+  color: var(--ink-muted);
+  background: transparent;
+  border: none;
+  transition: color 0.18s ease, transform 0.14s ease;
+}
+
+.obs-trigger-btn:hover,
+.obs-trigger-btn[data-active='true'] {
+  color: var(--ink-primary);
+}
+
+.obs-trigger-indicator {
+  width: 14px;
+  height: 1.5px;
+  border-radius: 999px;
+  background: var(--accent-glow);
+  opacity: 0;
+  transform: scaleX(0.35);
+  transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.obs-trigger-btn:hover .obs-trigger-indicator,
+.obs-trigger-btn[data-active='true'] .obs-trigger-indicator {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+/* Live Pulse Bars */
+.pulse-bars {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 10px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.pulse-bar {
+  width: 2px;
+  border-radius: 999px;
+  background: var(--accent-glow);
+  transform-origin: 50%;
+  animation: pulse-bar 1.3s ease-in-out infinite;
+}
+
+.pulse-bar:first-child {
+  height: 6px;
+  animation-delay: -0.2s;
+}
+
+.pulse-bar:nth-child(2) {
+  height: 11px;
+  animation-delay: -0.55s;
+}
+
+.pulse-bar:nth-child(3) {
+  height: 8px;
+  animation-delay: -0.9s;
+}
+
+.pulse-bars[data-tone='test'] .pulse-bar {
+  background: #fbbf24;
+  animation-play-state: paused;
+}
+
+@keyframes pulse-bar {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: scaleY(0.45);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+/* 10-Step Sky Phase Ticks (sky_hours motif) */
+.phase-tick {
+  height: 5px;
+  width: 10px;
+  border-radius: 2px;
+  border: 1px solid var(--ink-muted);
+  opacity: 0.48;
+  transition: width 0.3s ease, background-color 0.3s ease, opacity 0.3s ease;
+}
+
+.phase-tick[data-active='true'] {
+  width: 24px;
+  background: var(--ink-primary);
+  border-color: var(--ink-primary);
+  opacity: 1;
+}
+
+/* Live 4-Stop Swatch Chip */
+.swatch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 2px 4px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  border: 1px solid var(--dock-border);
+}
+
+.swatch-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  flex-shrink: 0;
+}
+
+/* Weather Test Panel */
+.weather-test-panel {
+  background: var(--panel-bg);
+  border: 1px solid var(--pill-border);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  box-shadow: 0 18px 46px rgba(3, 8, 20, 0.42);
+}
+
+.test-chip-btn {
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  border: 1px solid var(--dock-border);
+  background: var(--pill-bg);
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.test-chip-btn:hover {
+  background: var(--pill-hover);
+  color: var(--ink-primary);
+}
+
+.test-chip-btn[data-active='true'] {
+  background: var(--accent-glow);
+  border-color: transparent;
+  color: #04101f;
+  font-weight: 600;
+}
+
+/* Globe World Map Modal */
+.globe-modal {
+  background: rgba(4, 10, 22, 0.56);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.globe-card {
+  background: rgba(10, 16, 30, 0.86);
+  border: 1px solid rgba(186, 212, 244, 0.22);
+  color: rgba(244, 248, 255, 0.96);
+  box-shadow: 0 28px 68px rgba(2, 6, 16, 0.65);
+}
+
+.city-pin-btn {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  padding: 0;
+  z-index: 10;
+}
+
+.city-pin-btn:hover,
+.city-pin-btn:focus-visible,
+.city-pin-btn[data-selected='true'] {
+  z-index: 25;
+}
+
+.city-pin-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 999px;
+  border: 1.5px solid #7dd3fc;
+  opacity: 0;
+  pointer-events: none;
+  animation: pin-sonar 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.city-pin-btn[data-selected='true'] .city-pin-ring {
+  border-color: #fcd34d;
+  animation-duration: 1.6s;
+}
+
+.city-pin-core {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #7dd3fc;
+  box-shadow: 0 0 10px rgba(125, 211, 252, 0.85);
+  pointer-events: none;
+  transition: transform 0.18s ease, background-color 0.18s ease;
+}
+
+.city-pin-btn:hover .city-pin-core,
+.city-pin-btn[data-selected='true'] .city-pin-core {
+  transform: scale(1.35);
+}
+
+.city-pin-btn[data-selected='true'] .city-pin-core {
+  background: #fcd34d;
+  box-shadow: 0 0 14px rgba(252, 211, 77, 0.9);
+}
+
+.city-pin-label {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 7px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  background: rgba(8, 14, 28, 0.92);
+  border: 1px solid rgba(186, 212, 244, 0.26);
+  color: #f1f5f9;
+  pointer-events: none;
+  opacity: 0.86;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.city-pin-btn[data-label-pos='bottom'] .city-pin-label {
+  bottom: auto;
+  top: calc(100% + 7px);
+}
+
+.city-pin-btn[data-label-pos='left'] .city-pin-label {
+  left: auto;
+  right: calc(100% + 8px);
+  bottom: auto;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.city-pin-btn[data-label-pos='right'] .city-pin-label {
+  left: calc(100% + 8px);
+  bottom: auto;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.city-pin-btn:hover .city-pin-label,
+.city-pin-btn:focus-visible .city-pin-label,
+.city-pin-btn[data-selected='true'] .city-pin-label {
+  opacity: 1;
+  border-color: rgba(125, 211, 252, 0.65);
+}
+
+@keyframes pin-sonar {
+  0% {
+    opacity: 0.8;
+    transform: scale(0.75);
+  }
+  75% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse-bar,
+  .city-pin-ring {
+    animation: none;
+  }
+}
