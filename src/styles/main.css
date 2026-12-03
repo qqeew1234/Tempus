@@ -89,15 +89,6 @@ body[data-sky-tone='light'] .hero-readable {
   transition: background-color 0.4s ease, border-color 0.4s ease;
 }
 
-.brand-mark {
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-  background: var(--accent-glow);
-  box-shadow: 0 0 12px var(--accent-glow);
-  flex-shrink: 0;
-}
-
 .dock-pill {
   background: var(--pill-bg);
   border: 1px solid var(--pill-border);
