@@ -9,8 +9,10 @@ import {
 } from './engine/skyPalette';
 import { getLocalTimeParts, getSolarElevationDeg } from './engine/solar';
 import {
-  detectUserLocation,
+  detectIpOrDefaultLocation,
   fetchLiveWeather,
+  requestPreciseGeolocation,
+  watchGeolocationPermission,
   type LocationInfo,
   type WeatherSnapshot,
 } from './engine/weatherService';
@@ -163,23 +165,54 @@ function bootstrap(): void {
     }
   }
 
-  async function selectMyLocation(): Promise<void> {
-    const detected = await detectUserLocation();
-    state.location = detected;
-    await syncWeatherForCurrentLocation();
-    globeModal.update(state.lang, state.location.id);
+  let locationRequestId = 0;
+  let preciseInFlight = false;
+
+  async function selectMyLocation(options?: { skipIpFallback?: boolean }): Promise<void> {
+    const reqId = ++locationRequestId;
+
+    // 1. Fast non-blocking IP fallback while browser permission prompt is open
+    const ipPromise =
+      !options?.skipIpFallback && state.location.source !== 'gps'
+        ? detectIpOrDefaultLocation().then(async (ipLoc) => {
+            if (reqId !== locationRequestId || state.location.source === 'gps') return;
+            state.location = ipLoc;
+            hudDirty = true;
+            await syncWeatherForCurrentLocation();
+            globeModal.update(state.lang, state.location.id);
+          })
+        : Promise.resolve();
+
+    // 2. High-accuracy GPS request in parallel (30s timeout so user can click Allow calmly)
+    preciseInFlight = true;
+    try {
+      const gpsLoc = await requestPreciseGeolocation();
+      if (gpsLoc && reqId === locationRequestId) {
+        state.location = gpsLoc;
+        hudDirty = true;
+        await syncWeatherForCurrentLocation();
+        globeModal.update(state.lang, state.location.id);
+      }
+    } finally {
+      preciseInFlight = false;
+    }
+
+    await ipPromise;
   }
 
   async function selectCity(city: CityPreset): Promise<void> {
+    ++locationRequestId;
     state.location = {
       id: city.id,
       isCurrentLocation: false,
+      source: 'default',
       name: { ...city.name },
       lat: city.lat,
       lon: city.lon,
       timeZone: city.timeZone,
     };
     state.weather = null;
+    hudDirty = true;
     await syncWeatherForCurrentLocation();
     globeModal.update(state.lang, state.location.id);
   }
@@ -345,6 +378,34 @@ function bootstrap(): void {
 
   // Initial location detection & live weather fetch
   void selectMyLocation();
+
+  // Auto-upgrade to precise GPS immediately when user grants permission (no page reload)
+  watchGeolocationPermission(() => {
+    if (state.location.isCurrentLocation && state.location.source !== 'gps' && !preciseInFlight) {
+      void selectMyLocation({ skipIpFallback: true });
+    }
+  });
+
+  // Fallback for browsers (e.g. Safari) that don't fire permissions.onchange reliably
+  window.addEventListener('focus', () => {
+    if (
+      !state.location.isCurrentLocation ||
+      state.location.source === 'gps' ||
+      preciseInFlight ||
+      !navigator.permissions?.query
+    ) {
+      return;
+    }
+    navigator.permissions
+      .query({ name: 'geolocation' as PermissionName })
+      .then((status) => {
+        if (status.state === 'granted' && state.location.source !== 'gps' && !preciseInFlight) {
+          void selectMyLocation({ skipIpFallback: true });
+        }
+      })
+      .catch(() => {});
+  });
+
   setInterval(() => {
     void syncWeatherForCurrentLocation();
   }, WEATHER_REFRESH_MS);

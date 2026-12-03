@@ -4,6 +4,7 @@ import { DEFAULT_CITY } from './cities';
 export interface LocationInfo {
   id: string;
   isCurrentLocation: boolean;
+  source?: 'gps' | 'ip' | 'default';
   name: { ko: string; en: string };
   lat: number;
   lon: number;
@@ -98,6 +99,23 @@ function parseIsoHour(iso?: string): number | null {
   return Number(match[1]) + Number(match[2]) / 60;
 }
 
+export function formatPlaceName(
+  city?: string | null,
+  locality?: string | null,
+  subdivision?: string | null,
+): string | null {
+  const c = city?.trim() || '';
+  const l = locality?.trim() || '';
+  const s = subdivision?.trim() || '';
+
+  if (c && l && c !== l) {
+    if (c.includes(l)) return c;
+    if (l.includes(c)) return l;
+    return `${c} ${l}`;
+  }
+  return c || l || s || null;
+}
+
 async function reverseGeocode(lat: number, lon: number): Promise<{ ko: string; en: string } | null> {
   try {
     const [koRes, enRes] = await Promise.all([
@@ -111,10 +129,16 @@ async function reverseGeocode(lat: number, lon: number): Promise<{ ko: string; e
     const koData = koRes.ok ? await koRes.json() : null;
     const enData = enRes.ok ? await enRes.json() : null;
 
-    const koName =
-      koData?.city || koData?.locality || koData?.principalSubdivision || null;
-    const enName =
-      enData?.city || enData?.locality || enData?.principalSubdivision || null;
+    const koName = formatPlaceName(
+      koData?.city,
+      koData?.locality,
+      koData?.principalSubdivision,
+    );
+    const enName = formatPlaceName(
+      enData?.city,
+      enData?.locality,
+      enData?.principalSubdivision,
+    );
 
     if (koName || enName) {
       return {
@@ -128,39 +152,65 @@ async function reverseGeocode(lat: number, lon: number): Promise<{ ko: string; e
   return null;
 }
 
-export async function detectUserLocation(): Promise<LocationInfo> {
+function getCurrentPositionOnce(
+  options: PositionOptions,
+): Promise<{ pos: GeolocationPosition | null; denied: boolean }> {
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ pos, denied: false }),
+      (err) => resolve({ pos: null, denied: err.code === 1 }),
+      options,
+    );
+  });
+}
+
+export async function requestPreciseGeolocation(): Promise<LocationInfo | null> {
+  if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+    return null;
+  }
+
   const browserTz =
     Intl.DateTimeFormat().resolvedOptions().timeZone || DEFAULT_CITY.timeZone;
 
-  // 1. Try Browser Geolocation API
-  if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
-    const geoPos = await new Promise<GeolocationPosition | null>((resolve) => {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => resolve(pos),
-        () => resolve(null),
-        { enableHighAccuracy: false, timeout: 4500, maximumAge: 300_000 },
-      );
-    });
+  let { pos, denied } = await getCurrentPositionOnce({
+    enableHighAccuracy: true,
+    timeout: 30_000,
+    maximumAge: 0,
+  });
 
-    if (geoPos) {
-      const lat = geoPos.coords.latitude;
-      const lon = geoPos.coords.longitude;
-      const names = (await reverseGeocode(lat, lon)) ?? {
-        ko: '현재 위치',
-        en: 'Current Location',
-      };
-      return {
-        id: 'current',
-        isCurrentLocation: true,
-        name: names,
-        lat,
-        lon,
-        timeZone: browserTz,
-      };
-    }
+  if (!pos && !denied) {
+    const fallback = await getCurrentPositionOnce({
+      enableHighAccuracy: false,
+      timeout: 10_000,
+      maximumAge: 0,
+    });
+    pos = fallback.pos;
   }
 
-  // 2. Fallback to IP Geolocation (no API key)
+  if (!pos) return null;
+
+  const lat = pos.coords.latitude;
+  const lon = pos.coords.longitude;
+  const names = (await reverseGeocode(lat, lon)) ?? {
+    ko: '현재 위치',
+    en: 'Current Location',
+  };
+
+  return {
+    id: 'current',
+    isCurrentLocation: true,
+    source: 'gps',
+    name: names,
+    lat,
+    lon,
+    timeZone: browserTz,
+  };
+}
+
+export async function detectIpOrDefaultLocation(): Promise<LocationInfo> {
+  const browserTz =
+    Intl.DateTimeFormat().resolvedOptions().timeZone || DEFAULT_CITY.timeZone;
+
   try {
     const res = await fetch('https://get.geojs.io/v1/ip/geo.json');
     if (res.ok) {
@@ -175,6 +225,7 @@ export async function detectUserLocation(): Promise<LocationInfo> {
         return {
           id: 'current',
           isCurrentLocation: true,
+          source: 'ip',
           name: names,
           lat,
           lon,
@@ -186,15 +237,39 @@ export async function detectUserLocation(): Promise<LocationInfo> {
     // Ignore IP fallback failure
   }
 
-  // 3. Final fallback: Seoul
   return {
     id: DEFAULT_CITY.id,
     isCurrentLocation: true,
+    source: 'default',
     name: { ...DEFAULT_CITY.name },
     lat: DEFAULT_CITY.lat,
     lon: DEFAULT_CITY.lon,
     timeZone: DEFAULT_CITY.timeZone,
   };
+}
+
+export async function detectUserLocation(): Promise<LocationInfo> {
+  const gps = await requestPreciseGeolocation();
+  if (gps) return gps;
+  return detectIpOrDefaultLocation();
+}
+
+export function watchGeolocationPermission(onGranted: () => void): void {
+  if (typeof navigator === 'undefined' || !navigator.permissions?.query) {
+    return;
+  }
+  navigator.permissions
+    .query({ name: 'geolocation' as PermissionName })
+    .then((status) => {
+      status.addEventListener('change', () => {
+        if (status.state === 'granted') {
+          onGranted();
+        }
+      });
+    })
+    .catch(() => {
+      // Permissions API not supported for geolocation
+    });
 }
 
 export async function fetchLiveWeather(

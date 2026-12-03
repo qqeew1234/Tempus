@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapWmoCode } from '../weatherService';
+import { formatPlaceName, mapWmoCode } from '../weatherService';
 
 describe('weatherService.mapWmoCode', () => {
   it('maps clear and cloudy WMO codes accurately', () => {
@@ -29,5 +29,22 @@ describe('weatherService.mapWmoCode', () => {
   it('maps thunderstorm codes accurately', () => {
     expect(mapWmoCode(95).condition).toBe('thunderstorm');
     expect(mapWmoCode(99)).toMatchObject({ condition: 'thunderstorm', intensity: 'heavy' });
+  });
+});
+
+describe('weatherService.formatPlaceName', () => {
+  it('combines distinct city and locality names', () => {
+    expect(formatPlaceName('서울특별시', '강남구', '서울')).toBe('서울특별시 강남구');
+  });
+
+  it('avoids duplicate names when city and locality match or overlap', () => {
+    expect(formatPlaceName('파주시', '파주시', '경기도')).toBe('파주시');
+    expect(formatPlaceName('Seoul', 'Seoul', 'Seoul')).toBe('Seoul');
+    expect(formatPlaceName('서울특별시 강남구', '강남구', '서울')).toBe('서울특별시 강남구');
+  });
+
+  it('falls back to subdivision when city and locality are empty', () => {
+    expect(formatPlaceName('', '', '경기도')).toBe('경기도');
+    expect(formatPlaceName(null, null, null)).toBeNull();
   });
 });
