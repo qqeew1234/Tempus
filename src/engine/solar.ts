@@ -25,57 +25,78 @@ const TZ_ABBR_MAP: Record<string, string> = {
   UTC: 'UTC',
 };
 
+interface TzFormatters {
+  time: Intl.DateTimeFormat;
+  dateKo: Intl.DateTimeFormat;
+  dateEn: Intl.DateTimeFormat;
+}
+
+// Intl.DateTimeFormat construction is expensive and this runs every animation
+// frame, so cache one formatter set per IANA time zone.
+const formatterCache = new Map<string, TzFormatters>();
+
+function getFormatters(timeZone: string): TzFormatters | null {
+  const cached = formatterCache.get(timeZone);
+  if (cached) return cached;
+  try {
+    const formatters: TzFormatters = {
+      time: new Intl.DateTimeFormat('en-GB', {
+        timeZone,
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+        timeZoneName: 'short',
+      }),
+      dateKo: new Intl.DateTimeFormat('ko-KR', {
+        timeZone,
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        weekday: 'long',
+      }),
+      dateEn: new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }),
+    };
+    formatterCache.set(timeZone, formatters);
+    return formatters;
+  } catch {
+    return null;
+  }
+}
+
 export function getLocalTimeParts(date: Date, timeZone: string): LocalTimeParts {
   let hour = date.getHours();
   let minute = date.getMinutes();
   let second = date.getSeconds();
   let tzAbbr = TZ_ABBR_MAP[timeZone] ?? '';
+  let dateKo = '';
+  let dateEn = '';
 
-  try {
-    const parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone,
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hourCycle: 'h23',
-      timeZoneName: 'short',
-    }).formatToParts(date);
-
-    for (const p of parts) {
-      if (p.type === 'hour') hour = Number(p.value) % 24;
-      if (p.type === 'minute') minute = Number(p.value);
-      if (p.type === 'second') second = Number(p.value);
-      if (p.type === 'timeZoneName' && !tzAbbr) tzAbbr = p.value;
+  const formatters = getFormatters(timeZone);
+  if (formatters) {
+    for (const part of formatters.time.formatToParts(date)) {
+      if (part.type === 'hour') hour = Number(part.value) % 24;
+      if (part.type === 'minute') minute = Number(part.value);
+      if (part.type === 'second') second = Number(part.value);
+      if (part.type === 'timeZoneName' && !tzAbbr) tzAbbr = part.value;
     }
-  } catch {
-    // Fallback to local system clock if timezone string is invalid
+    dateKo = formatters.dateKo.format(date);
+    dateEn = formatters.dateEn.format(date);
+  } else {
+    // Fallback to local system clock/date if timezone string is invalid
+    dateKo = date.toLocaleDateString('ko-KR');
+    dateEn = date.toLocaleDateString('en-US');
   }
 
   const hourFloat = hour + minute / 60 + second / 3600;
   const formattedHM = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
   const formattedS = String(second).padStart(2, '0');
-
-  let dateKo = '';
-  let dateEn = '';
-  try {
-    dateKo = new Intl.DateTimeFormat('ko-KR', {
-      timeZone,
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-      weekday: 'long',
-    }).format(date);
-    dateEn = new Intl.DateTimeFormat('en-US', {
-      timeZone,
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    }).format(date);
-  } catch {
-    dateKo = date.toLocaleDateString('ko-KR');
-    dateEn = date.toLocaleDateString('en-US');
-  }
 
   return {
     hour,

@@ -10,6 +10,7 @@ export interface HudUpdateInput {
   solarElevationDeg: number;
   sky: InterpolatedSky;
   weather: WeatherSnapshot | null;
+  weatherFailed: boolean;
   effectiveCondition: WeatherCondition;
   effectiveWindSpeedMs: number;
   effectivePrecip: {
@@ -26,7 +27,17 @@ export class HudController {
   private lastTone: 'light' | 'dark' | null = null;
   private lastPhaseIndex = -1;
   private lastHexKey = '';
+  private lastWeatherKey = '';
   private ticksInitialized = false;
+  private elCache = new Map<string, HTMLElement | null>();
+
+  /** Static HUD elements are resolved once instead of scanning the DOM per update. */
+  private el(id: string): HTMLElement | null {
+    if (!this.elCache.has(id)) {
+      this.elCache.set(id, this.el(id));
+    }
+    return this.elCache.get(id) ?? null;
+  }
 
   public update(input: HudUpdateInput): void {
     const pack = I18N[input.lang];
@@ -34,7 +45,7 @@ export class HudController {
     document.title = pack.docTitle;
 
     // 1. Sky Gradient & Adaptive Ink Tone
-    const gradEl = document.getElementById('sky-gradient');
+    const gradEl = this.el('sky-gradient');
     if (gradEl) {
       gradEl.style.background = input.sky.gradientCss;
     }
@@ -55,13 +66,13 @@ export class HudController {
     this.setText('hud-location-name', fullLocation);
     this.setText('weather-test-toggle-label', pack.testToggleLabel);
 
-    const pulseEl = document.getElementById('live-pulse-bars');
+    const pulseEl = this.el('live-pulse-bars');
     if (pulseEl) {
       pulseEl.dataset.tone = input.isTestMode ? 'test' : 'live';
     }
 
-    const koBtn = document.getElementById('lang-ko-btn');
-    const enBtn = document.getElementById('lang-en-btn');
+    const koBtn = this.el('lang-ko-btn');
+    const enBtn = this.el('lang-en-btn');
     if (koBtn) {
       koBtn.dataset.active = input.lang === 'ko' ? 'true' : 'false';
       koBtn.setAttribute('aria-pressed', String(input.lang === 'ko'));
@@ -84,7 +95,7 @@ export class HudController {
       `${pack.solarElevationLabel} ${elevSign}${elevRounded}° · ${pack.sunriseLabel} ${sunriseStr} · ${pack.sunsetLabel} ${sunsetStr}`,
     );
 
-    const testBadge = document.getElementById('hud-test-badge');
+    const testBadge = this.el('hud-test-badge');
     if (testBadge) {
       testBadge.classList.toggle('hidden', !input.isTestMode);
     }
@@ -95,43 +106,30 @@ export class HudController {
     this.setText('hud-clock-tz', input.timeParts.tzAbbr);
     this.setText('hud-phase-name', input.sky.phaseName[input.lang]);
 
-    // Concise live weather line
-    const weatherLine = document.getElementById('hud-weather-line');
+    // Concise live weather line (built with textContent: location names come
+    // from third-party geocoding APIs and must never be parsed as HTML)
+    const weatherLine = this.el('hud-weather-line');
     if (weatherLine) {
-      if (!input.weather) {
-        weatherLine.innerHTML = `
-          <span>${fullLocation}</span>
-          <span class="opacity-40">·</span>
-          <span>${pack.loadingWeather}</span>
-        `;
-      } else {
-        const tempStr = `${Math.round(input.weather.temperatureC)}°C`;
-        const condLabel = input.isTestMode
-          ? pack.conditions[input.effectiveCondition]
-          : input.weather.label[input.lang];
-        const windStr = `${pack.windLabel} ${input.effectiveWindSpeedMs.toFixed(1)} ${pack.windUnit}`;
-
-        const { snowfallCm, rainMm, precipitationMm } = input.effectivePrecip;
-        let precipStr = `${pack.precipLabel} 0 mm`;
-        if (snowfallCm > 0) {
-          precipStr = `${pack.snowLabel} ${snowfallCm.toFixed(1)} cm/h`;
-        } else if (rainMm > 0) {
-          precipStr = `${pack.rainLabel} ${rainMm.toFixed(1)} mm/h`;
-        } else if (precipitationMm > 0) {
-          precipStr = `${pack.precipLabel} ${precipitationMm.toFixed(1)} mm/h`;
-        }
-
-        weatherLine.innerHTML = `
-          <span>${fullLocation}</span>
-          <span class="opacity-40">·</span>
-          <span class="font-mono">${tempStr}</span>
-          <span class="opacity-40">·</span>
-          <span>${condLabel}</span>
-          <span class="opacity-40">·</span>
-          <span class="font-mono">${windStr}</span>
-          <span class="opacity-40">·</span>
-          <span class="font-mono">${precipStr}</span>
-        `;
+      const segments: { text: string; mono?: boolean }[] = !input.weather
+        ? [
+            { text: fullLocation },
+            { text: input.weatherFailed ? pack.weatherError : pack.loadingWeather },
+          ]
+        : [
+            { text: fullLocation },
+            { text: `${Math.round(input.weather.temperatureC)}°C`, mono: true },
+            {
+              text: input.isTestMode
+                ? pack.conditions[input.effectiveCondition]
+                : input.weather.label[input.lang],
+            },
+            { text: `${pack.windLabel} ${input.effectiveWindSpeedMs.toFixed(1)} ${pack.windUnit}`, mono: true },
+            { text: this.precipText(pack, input), mono: true },
+          ];
+      const weatherKey = segments.map((seg) => seg.text).join('|') + `|${input.lang}`;
+      if (weatherKey !== this.lastWeatherKey) {
+        this.lastWeatherKey = weatherKey;
+        this.renderWeatherLine(weatherLine, segments);
       }
     }
 
@@ -144,7 +142,7 @@ export class HudController {
     const hexKey = input.sky.hexStops.join(',');
     if (hexKey !== this.lastHexKey) {
       this.lastHexKey = hexKey;
-      const swatchBox = document.getElementById('hud-swatches');
+      const swatchBox = this.el('hud-swatches');
       if (swatchBox) {
         swatchBox.innerHTML = input.sky.hexStops
           .map(
@@ -160,7 +158,7 @@ export class HudController {
     }
 
     // 6. Sync Status
-    const syncLabel = document.getElementById('hud-sync-label');
+    const syncLabel = this.el('hud-sync-label');
     if (syncLabel) {
       if (input.isTestMode) {
         syncLabel.textContent = pack.testModeLabel;
@@ -174,8 +172,36 @@ export class HudController {
     }
   }
 
+  private precipText(pack: (typeof I18N)[Lang], input: HudUpdateInput): string {
+    const { snowfallCm, rainMm, precipitationMm } = input.effectivePrecip;
+    if (snowfallCm > 0) return `${pack.snowLabel} ${snowfallCm.toFixed(1)} cm/h`;
+    if (rainMm > 0) return `${pack.rainLabel} ${rainMm.toFixed(1)} mm/h`;
+    if (precipitationMm > 0) return `${pack.precipLabel} ${precipitationMm.toFixed(1)} mm/h`;
+    return `${pack.precipLabel} 0 mm`;
+  }
+
+  private renderWeatherLine(
+    line: HTMLElement,
+    segments: { text: string; mono?: boolean }[],
+  ): void {
+    const nodes: Node[] = [];
+    segments.forEach((seg, i) => {
+      if (i > 0) {
+        const dot = document.createElement('span');
+        dot.className = 'opacity-40';
+        dot.textContent = '·';
+        nodes.push(dot);
+      }
+      const span = document.createElement('span');
+      if (seg.mono) span.className = 'font-mono';
+      span.textContent = seg.text;
+      nodes.push(span);
+    });
+    line.replaceChildren(...nodes);
+  }
+
   private updatePhaseTicks(activeIndex: number): void {
-    const container = document.getElementById('sky-phase-ticks');
+    const container = this.el('sky-phase-ticks');
     if (!container) return;
 
     if (!this.ticksInitialized) {
@@ -196,7 +222,7 @@ export class HudController {
   }
 
   private setText(id: string, value: string): void {
-    const el = document.getElementById(id);
+    const el = this.el(id);
     if (el && el.textContent !== value) {
       el.textContent = value;
     }

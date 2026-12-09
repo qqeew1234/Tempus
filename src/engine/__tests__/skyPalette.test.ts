@@ -3,6 +3,7 @@ import {
   SKY_KEYFRAMES,
   getAnchoredKeyframes,
   interpolateSky,
+  relativeLuminance,
   rgbToHex,
 } from '../skyPalette';
 
@@ -62,5 +63,26 @@ describe('skyPalette', () => {
     });
     expect(stormNoon.stops[0][2]).toBeLessThan(clearNoon.stops[0][2]);
     expect(stormNoon.tone).toBe('dark');
+  });
+
+  it('clamps rgbToHex channels and normalizes hours outside [0, 24)', () => {
+    expect(rgbToHex([300, -5, 128])).toBe('#FF0080');
+    expect(interpolateSky(-1).hexStops).toEqual(interpolateSky(23).hexStops);
+    expect(interpolateSky(25).hexStops).toEqual(interpolateSky(1).hexStops);
+  });
+
+  it('computes relative luminance extremes', () => {
+    expect(relativeLuminance([0, 0, 0])).toBe(0);
+    expect(relativeLuminance([255, 255, 255])).toBeCloseTo(1, 5);
+    expect(relativeLuminance([255, 255, 255])).toBeGreaterThan(
+      relativeLuminance([128, 128, 128]),
+    );
+  });
+
+  it('returns default keyframe hours for invalid sunrise/sunset inputs', () => {
+    const fallback = getAnchoredKeyframes(Number.NaN, 18);
+    expect(fallback.map((k) => k.hour)).toEqual(SKY_KEYFRAMES.map((k) => k.hour));
+    const inverted = getAnchoredKeyframes(18, 6);
+    expect(inverted.map((k) => k.hour)).toEqual(SKY_KEYFRAMES.map((k) => k.hour));
   });
 });

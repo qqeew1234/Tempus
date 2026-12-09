@@ -9,6 +9,28 @@
       content="현재 위치의 실시간 시각, 태양 고도, 날씨에 따라 하늘과 대기가 살아 움직이는 인터렉티브 웹 경험 Tempus"
     />
     <meta name="theme-color" content="#04060f" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://tempus.yunyun.page/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Tempus" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:title" content="Tempus · Real-Time Sky & Weather" />
+    <meta
+      property="og:description"
+      content="현재 위치의 실시간 시각, 태양 고도, 날씨에 따라 하늘과 대기가 살아 움직이는 인터렉티브 웹 경험 Tempus"
+    />
+    <meta property="og:url" content="https://tempus.yunyun.page/" />
+    <meta property="og:image" content="https://tempus.yunyun.page/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Tempus · Real-Time Sky & Weather" />
+    <meta
+      name="twitter:description"
+      content="현재 위치의 실시간 시각, 태양 고도, 날씨에 따라 하늘과 대기가 살아 움직이는 인터렉티브 웹 경험 Tempus"
+    />
+    <meta name="twitter:image" content="https://tempus.yunyun.page/og-image.png" />
     <link rel="icon" type="image/png" href="/tempus-logo.png" />
     <link rel="apple-touch-icon" href="/tempus-logo.png" />
     <link rel="preconnect" href="https://cdn.jsdelivr.net/" crossorigin />
@@ -25,9 +47,9 @@
   </head>
   <body class="antialiased min-h-screen overflow-hidden select-none" data-sky-tone="dark">
     <!-- Layer 1-3: Fixed Fullscreen Sky, Interactive Weather Canvas & Cursor Light -->
-    <div class="fixed inset-0 z-0 pointer-events-none overflow-hidden">
+    <div class="fixed inset-0 z-0 pointer-events-none overflow-hidden" aria-hidden="true">
       <div id="sky-gradient" class="absolute inset-0"></div>
-      <canvas id="sky-canvas" class="absolute inset-0 w-full h-full"></canvas>
+      <canvas id="sky-canvas" class="absolute inset-0 w-full h-full" aria-hidden="true"></canvas>
       <div id="mouse-light" class="mouse-light" aria-hidden="true"></div>
     </div>
 
@@ -43,19 +65,23 @@
               src="/tempus-logo.png"
               alt=""
               aria-hidden="true"
+              width="40"
+              height="40"
               class="w-10 h-10 shrink-0 object-contain"
             />
-            <span class="ui-ink font-semibold text-lg sm:text-xl tracking-[0.14em] uppercase">
+            <span
+              class="ui-ink font-semibold text-lg sm:text-xl tracking-[0.14em] uppercase max-[479px]:hidden"
+            >
               Tempus
             </span>
           </div>
 
-          <div class="flex items-center gap-2 sm:gap-3.5">
+          <div class="flex items-center gap-2 sm:gap-3.5 min-w-0">
             <!-- Globe Button + Current Location -->
             <button
               type="button"
               id="globe-trigger-btn"
-              class="dock-pill inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs sm:text-[13px] font-medium cursor-pointer"
+              class="dock-pill inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs sm:text-[13px] font-medium cursor-pointer min-w-0"
               aria-expanded="false"
               aria-controls="globe-modal"
             >
@@ -75,7 +101,10 @@
                   d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"
                 ></path>
               </svg>
-              <span id="hud-location-name" class="truncate max-w-[180px] sm:max-w-[280px]">
+              <span
+                id="hud-location-name"
+                class="truncate min-w-0 max-w-[112px] min-[430px]:max-w-[180px] sm:max-w-[280px]"
+              >
                 대한민국 · 서울
               </span>
               <span class="pulse-bars" id="live-pulse-bars" data-tone="live" aria-hidden="true">
@@ -183,7 +212,7 @@
           <aside
             id="sky-phase-ticks"
             class="hidden sm:flex flex-col items-end justify-center gap-2 self-center py-4"
-            aria-label="One day, ten skies"
+            aria-hidden="true"
           ></aside>
         </div>
       </main>
@@ -249,6 +278,16 @@
       aria-modal="true"
       aria-label="World Cities Real-Time Sky"
     ></div>
+
+    <noscript>
+      <div
+        style="position: fixed; inset: auto 1rem 1rem 1rem; z-index: 60; padding: 0.9rem 1.1rem; border-radius: 0.9rem; background: rgba(8, 14, 28, 0.92); color: #f4f8ff; border: 1px solid rgba(186, 212, 244, 0.3); font-size: 0.875rem; line-height: 1.5; text-align: center;"
+        role="alert"
+      >
+        Tempus는 실시간 하늘과 날씨를 보여주는 인터랙티브 경험입니다. JavaScript를 활성화해 주세요.<br />
+        Tempus is an interactive real-time sky experience. Please enable JavaScript to continue.
+      </div>
+    </noscript>
 
     <script type="module" src="/src/main.ts"></script>
     <script src="https://yunyun.page/nav.js" data-offset-top="76" defer></script>

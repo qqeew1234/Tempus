@@ -5,6 +5,7 @@ export type Lang = 'ko' | 'en';
 export interface I18nPack {
   docTitle: string;
   loadingWeather: string;
+  weatherError: string;
   solarElevationLabel: string;
   sunriseLabel: string;
   sunsetLabel: string;
@@ -34,6 +35,7 @@ export const I18N: Record<Lang, I18nPack> = {
   ko: {
     docTitle: 'Tempus · 실시간 하늘과 날씨',
     loadingWeather: '실시간 날씨 동기화 중...',
+    weatherError: '실시간 날씨를 불러오지 못했습니다. 잠시 후 다시 시도합니다.',
     solarElevationLabel: '태양 고도',
     sunriseLabel: '일출',
     sunsetLabel: '일몰',
@@ -79,6 +81,7 @@ export const I18N: Record<Lang, I18nPack> = {
   en: {
     docTitle: 'Tempus · Real-Time Sky & Weather',
     loadingWeather: 'Syncing live weather...',
+    weatherError: 'Could not load live weather. Please try again shortly.',
     solarElevationLabel: 'Solar Elev',
     sunriseLabel: 'Sunrise',
     sunsetLabel: 'Sunset',

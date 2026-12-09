@@ -4,18 +4,18 @@ import {
   getAnchoredKeyframes,
   interpolateSky,
   type SkyKeyframe,
-  type WeatherCondition,
-  type WeatherIntensity,
 } from './engine/skyPalette';
 import { getLocalTimeParts, getSolarElevationDeg } from './engine/solar';
 import {
   detectIpOrDefaultLocation,
   fetchLiveWeather,
+  locationFromCity,
   requestPreciseGeolocation,
   watchGeolocationPermission,
   type LocationInfo,
   type WeatherSnapshot,
 } from './engine/weatherService';
+import { resolveEffectiveWeather } from './engine/effectiveWeather';
 import { SkyCanvasEngine } from './engine/skyCanvas';
 import { GlobeModal } from './ui/globeModal';
 import { HudController } from './ui/hud';
@@ -29,6 +29,7 @@ interface AppState {
   lang: Lang;
   location: LocationInfo;
   weather: WeatherSnapshot | null;
+  weatherFailed: boolean;
   weatherOverride: WeatherOverride | null;
   keyframes: SkyKeyframe[];
 }
@@ -57,17 +58,9 @@ function bootstrap(): void {
 
   const state: AppState = {
     lang: getInitialLang(),
-    location: {
-      id: DEFAULT_CITY.id,
-      isCurrentLocation: true,
-      source: 'default',
-      name: { ...DEFAULT_CITY.name },
-      country: { ...DEFAULT_CITY.country },
-      lat: DEFAULT_CITY.lat,
-      lon: DEFAULT_CITY.lon,
-      timeZone: DEFAULT_CITY.timeZone,
-    },
+    location: locationFromCity(DEFAULT_CITY, { source: 'default', isCurrentLocation: true }),
     weather: null,
+    weatherFailed: false,
     weatherOverride: null,
     keyframes: getAnchoredKeyframes(),
   };
@@ -87,102 +80,8 @@ function bootstrap(): void {
     visible: false,
   };
 
-  const getEffectiveWeather = (): {
-    condition: WeatherCondition;
-    intensity: WeatherIntensity;
-    cloudCover: number;
-    windSpeedMs: number;
-    windDirectionDeg: number;
-    precipitationMm: number;
-    rainMm: number;
-    snowfallCm: number;
-  } => {
-    if (state.weatherOverride) {
-      const cond = state.weatherOverride.condition;
-      const intensity = state.weatherOverride.intensity;
-      const cloudCover =
-        cond === 'clear'
-          ? 8
-          : cond === 'cloudy'
-            ? intensity === 'heavy'
-              ? 92
-              : intensity === 'moderate'
-                ? 68
-                : 42
-            : cond === 'fog'
-              ? 75
-              : cond === 'thunderstorm'
-                ? 96
-                : 82;
-      const windSpeedMs =
-        cond === 'thunderstorm'
-          ? 12.5
-          : cond === 'rain'
-            ? intensity === 'heavy'
-              ? 8.5
-              : 4.5
-            : cond === 'snow'
-              ? 3.2
-              : 2.4;
-      const rainMm =
-        cond === 'thunderstorm'
-          ? intensity === 'heavy'
-            ? 18.0
-            : intensity === 'moderate'
-              ? 10.5
-              : 5.0
-          : cond === 'rain'
-            ? intensity === 'heavy'
-              ? 9.2
-              : intensity === 'moderate'
-                ? 3.6
-                : 0.8
-            : 0;
-      const snowfallCm =
-        cond === 'snow'
-          ? intensity === 'heavy'
-            ? 4.2
-            : intensity === 'moderate'
-              ? 1.8
-              : 0.5
-          : 0;
-      const precipitationMm = rainMm > 0 ? rainMm : snowfallCm > 0 ? snowfallCm * 1.2 : 0;
-      return {
-        condition: cond,
-        intensity,
-        cloudCover,
-        windSpeedMs,
-        windDirectionDeg: 225,
-        precipitationMm,
-        rainMm,
-        snowfallCm,
-      };
-    }
-
-    if (state.weather) {
-      return {
-        condition: state.weather.condition,
-        intensity: state.weather.intensity,
-        cloudCover: state.weather.cloudCover,
-        windSpeedMs: state.weather.windSpeedMs,
-        windDirectionDeg: state.weather.windDirectionDeg,
-        precipitationMm: state.weather.precipitationMm,
-        rainMm: state.weather.rainMm,
-        snowfallCm: state.weather.snowfallCm,
-      };
-    }
-
-    return {
-      condition: 'clear',
-      intensity: 'light',
-      cloudCover: 12,
-      windSpeedMs: 2.0,
-      windDirectionDeg: 220,
-      precipitationMm: 0,
-      rainMm: 0,
-      snowfallCm: 0,
-    };
-  };
+  const getEffectiveWeather = () =>
+    resolveEffectiveWeather(state.weather, state.weatherOverride);
 
   async function syncWeatherForCurrentLocation(): Promise<void> {
     try {
@@ -196,9 +95,12 @@ function bootstrap(): void {
         state.location.timeZone = snapshot.timeZone;
       }
       state.keyframes = getAnchoredKeyframes(snapshot.sunriseHour, snapshot.sunsetHour);
+      state.weatherFailed = false;
       hudDirty = true;
     } catch {
-      // Keep last known weather or clear fallback
+      // Keep last known weather; surface the failure only when nothing is loaded yet.
+      state.weatherFailed = true;
+      hudDirty = true;
     }
   }
 
@@ -239,17 +141,9 @@ function bootstrap(): void {
 
   async function selectCity(city: CityPreset): Promise<void> {
     ++locationRequestId;
-    state.location = {
-      id: city.id,
-      isCurrentLocation: false,
-      source: 'default',
-      name: { ...city.name },
-      country: { ...city.country },
-      lat: city.lat,
-      lon: city.lon,
-      timeZone: city.timeZone,
-    };
+    state.location = locationFromCity(city);
     state.weather = null;
+    state.weatherFailed = false;
     hudDirty = true;
     await syncWeatherForCurrentLocation();
     globeModal.update(state.lang, state.location.id);
@@ -405,6 +299,7 @@ function bootstrap(): void {
         solarElevationDeg: solarElev,
         sky,
         weather: state.weather,
+        weatherFailed: state.weatherFailed,
         effectiveCondition: eff.condition,
         effectiveWindSpeedMs: eff.windSpeedMs,
         effectivePrecip: {

@@ -312,7 +312,8 @@ body[data-sky-tone='light'] .test-badge {
   cursor: pointer;
   background: transparent;
   border: none;
-  padding: 0;
+  /* 12px padding keeps the 9px visual pin centered while giving a ~33px touch target */
+  padding: 12px;
   z-index: 10;
 }
 
@@ -324,7 +325,7 @@ body[data-sky-tone='light'] .test-badge {
 
 .city-pin-ring {
   position: absolute;
-  inset: -6px;
+  inset: 6px;
   border-radius: 999px;
   border: 1.5px solid #7dd3fc;
   opacity: 0;
@@ -422,5 +423,16 @@ body[data-sky-tone='light'] .test-badge {
   .pulse-bar,
   .city-pin-ring {
     animation: none;
+  }
+
+  .mouse-light,
+  .ui-dock-top,
+  .ui-dock-bottom,
+  .dock-pill,
+  .obs-trigger-btn,
+  .obs-trigger-indicator,
+  .phase-tick,
+  #main-stage-content {
+    transition: none;
   }
 }

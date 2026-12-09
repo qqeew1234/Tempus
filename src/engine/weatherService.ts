@@ -1,5 +1,5 @@
 import type { WeatherCondition, WeatherIntensity } from './skyPalette';
-import { DEFAULT_CITY } from './cities';
+import { DEFAULT_CITY, type CityPreset } from './cities';
 
 export interface LocationInfo {
   id: string;
@@ -95,6 +95,37 @@ export function mapWmoCode(code: number): WmoMapping {
   return { condition: 'clear', intensity: 'light', label: { ko: '맑음', en: 'Clear' } };
 }
 
+/** Fetch with an abort timeout so a hung third-party API can never stall location/weather sync. */
+async function fetchWithTimeout(url: string, timeoutMs = 8_000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function numOr(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+export function locationFromCity(
+  city: CityPreset,
+  options?: { source?: LocationInfo['source']; isCurrentLocation?: boolean },
+): LocationInfo {
+  return {
+    id: city.id,
+    isCurrentLocation: options?.isCurrentLocation ?? false,
+    source: options?.source ?? 'default',
+    name: { ...city.name },
+    country: { ...city.country },
+    lat: city.lat,
+    lon: city.lon,
+    timeZone: city.timeZone,
+  };
+}
+
 function parseIsoHour(iso?: string): number | null {
   if (!iso || typeof iso !== 'string') return null;
   const match = iso.match(/T(\d{2}):(\d{2})/);
@@ -125,10 +156,10 @@ async function reverseGeocode(
 ): Promise<{ name: { ko: string; en: string }; country: { ko: string; en: string } } | null> {
   try {
     const [koRes, enRes] = await Promise.all([
-      fetch(
+      fetchWithTimeout(
         `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=ko`,
       ),
-      fetch(
+      fetchWithTimeout(
         `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`,
       ),
     ]);
@@ -224,7 +255,7 @@ export async function detectIpOrDefaultLocation(): Promise<LocationInfo> {
     Intl.DateTimeFormat().resolvedOptions().timeZone || DEFAULT_CITY.timeZone;
 
   try {
-    const res = await fetch('https://get.geojs.io/v1/ip/geo.json');
+    const res = await fetchWithTimeout('https://get.geojs.io/v1/ip/geo.json');
     if (res.ok) {
       const data = await res.json();
       const lat = Number(data.latitude);
@@ -253,22 +284,7 @@ export async function detectIpOrDefaultLocation(): Promise<LocationInfo> {
     // Ignore IP fallback failure
   }
 
-  return {
-    id: DEFAULT_CITY.id,
-    isCurrentLocation: true,
-    source: 'default',
-    name: { ...DEFAULT_CITY.name },
-    country: { ...DEFAULT_CITY.country },
-    lat: DEFAULT_CITY.lat,
-    lon: DEFAULT_CITY.lon,
-    timeZone: DEFAULT_CITY.timeZone,
-  };
-}
-
-export async function detectUserLocation(): Promise<LocationInfo> {
-  const gps = await requestPreciseGeolocation();
-  if (gps) return gps;
-  return detectIpOrDefaultLocation();
+  return locationFromCity(DEFAULT_CITY, { source: 'default', isCurrentLocation: true });
 }
 
 export function watchGeolocationPermission(onGranted: () => void): void {
@@ -294,6 +310,9 @@ export async function fetchLiveWeather(
   lon: number,
   fallbackTimeZone = DEFAULT_CITY.timeZone,
 ): Promise<WeatherSnapshot> {
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+    throw new RangeError(`Invalid coordinates: lat=${lat}, lon=${lon}`);
+  }
   const url =
     `https://api.open-meteo.com/v1/forecast` +
     `?latitude=${encodeURIComponent(lat.toFixed(4))}` +
@@ -304,13 +323,13 @@ export async function fetchLiveWeather(
     `&timezone=auto` +
     `&forecast_days=1`;
 
-  const res = await fetch(url);
+  const res = await fetchWithTimeout(url, 10_000);
   if (!res.ok) {
     throw new Error(`Open-Meteo request failed: ${res.status}`);
   }
   const data = await res.json();
   const cur = data.current ?? {};
-  const wmoCode = typeof cur.weather_code === 'number' ? cur.weather_code : 0;
+  const wmoCode = Math.trunc(numOr(cur.weather_code, 0));
   const mapped = mapWmoCode(wmoCode);
 
   const sunriseHour = parseIsoHour(data.daily?.sunrise?.[0]) ?? 6.78;
@@ -321,13 +340,13 @@ export async function fetchLiveWeather(
     intensity: mapped.intensity,
     label: mapped.label,
     wmoCode,
-    temperatureC: typeof cur.temperature_2m === 'number' ? cur.temperature_2m : 15,
-    cloudCover: typeof cur.cloud_cover === 'number' ? cur.cloud_cover : 0,
-    windSpeedMs: typeof cur.wind_speed_10m === 'number' ? cur.wind_speed_10m : 2,
-    windDirectionDeg: typeof cur.wind_direction_10m === 'number' ? cur.wind_direction_10m : 220,
-    precipitationMm: typeof cur.precipitation === 'number' ? cur.precipitation : 0,
-    rainMm: typeof cur.rain === 'number' ? cur.rain : 0,
-    snowfallCm: typeof cur.snowfall === 'number' ? cur.snowfall : 0,
+    temperatureC: numOr(cur.temperature_2m, 15),
+    cloudCover: numOr(cur.cloud_cover, 0),
+    windSpeedMs: numOr(cur.wind_speed_10m, 2),
+    windDirectionDeg: numOr(cur.wind_direction_10m, 220),
+    precipitationMm: numOr(cur.precipitation, 0),
+    rainMm: numOr(cur.rain, 0),
+    snowfallCm: numOr(cur.snowfall, 0),
     isDay: cur.is_day === 1,
     sunriseHour,
     sunsetHour,

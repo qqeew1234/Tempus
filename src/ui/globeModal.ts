@@ -91,6 +91,7 @@ export class GlobeModal {
     if (stage) stage.dataset.blurred = 'true';
     const trigger = document.getElementById('globe-trigger-btn');
     if (trigger) trigger.setAttribute('aria-expanded', 'true');
+    this.container.querySelector<HTMLElement>('#globe-close-btn')?.focus({ preventScroll: true });
   }
 
   public close(): void {
@@ -100,7 +101,10 @@ export class GlobeModal {
     const stage = document.getElementById('main-stage-content');
     if (stage) stage.dataset.blurred = 'false';
     const trigger = document.getElementById('globe-trigger-btn');
-    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+    if (trigger) {
+      trigger.setAttribute('aria-expanded', 'false');
+      trigger.focus({ preventScroll: true });
+    }
     this.callbacks.onClose();
   }
 
@@ -108,7 +112,13 @@ export class GlobeModal {
     this.lang = lang;
     this.selectedId = selectedId;
     if (this.isOpen) {
+      const hadFocusInside = this.container.contains(document.activeElement);
       this.render();
+      if (hadFocusInside) {
+        this.container
+          .querySelector<HTMLElement>('#globe-close-btn')
+          ?.focus({ preventScroll: true });
+      }
     }
   }
 
