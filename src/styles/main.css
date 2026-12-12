@@ -131,7 +131,19 @@ body[data-sky-tone='light'] .weather-mini-value {
   }
 }
 
-/* yunyun.page Hub Brand (dual logo in header) */
+/* yunyun.page Hub Brand (dual logo in header): hub mark, vertical divider,
+   and the service lockup (mark + name, linking to "/"). Both marks always
+   share one size — Standard preset (32px marks, 18px divider) at >=640px,
+   Compact (28px marks, 16px divider) below it; the HTML width/height
+   attributes carry the desktop 32px and CSS scales down when compact. */
+#app-brand,
+#app-brand a,
+#app-brand img,
+#tempus-brand-logo svg {
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
 .hub-brand-link {
   display: inline-flex;
   align-items: center;
@@ -146,15 +158,16 @@ body[data-sky-tone='light'] .weather-mini-value {
   opacity: 1;
 }
 
-.hub-brand-link:focus-visible {
+.hub-brand-link:focus-visible,
+.service-brand-link:focus-visible {
   outline: 2px solid var(--accent-glow);
   outline-offset: 2px;
 }
 
 .hub-logo {
   display: block;
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
 }
 
 .hub-logo-light {
@@ -179,11 +192,22 @@ body[data-sky-tone='light'] .hub-logo-dark {
 }
 
 .hub-brand-separator {
-  color: var(--ink-primary);
-  font-size: 13px;
-  line-height: 1;
-  opacity: 0.28;
-  user-select: none;
+  width: 1px;
+  height: 16px;
+  flex-shrink: 0;
+  background: currentColor;
+  opacity: 0.2;
+}
+
+@media (min-width: 640px) {
+  .hub-logo {
+    width: 32px;
+    height: 32px;
+  }
+
+  .hub-brand-separator {
+    height: 18px;
+  }
 }
 
 /* Bezel-less text badge: amber label only, no pill chrome */
