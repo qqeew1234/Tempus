@@ -655,6 +655,11 @@ function bootstrap(): void {
       windSpeedMs: eff.windSpeedMs,
       windDirectionDeg: eff.windDirectionDeg,
       paletteStops: sky.hexStops,
+      latitude: state.location.lat,
+      temperatureC: state.weather?.temperatureC,
+      wmoCode: state.weather?.wmoCode ?? null,
+      special: state.weatherOverride?.special ?? null,
+      glassRain: state.weatherOverride?.glassRain,
     });
 
     // Update HUD smoothly (every frame during city transition or once per second)

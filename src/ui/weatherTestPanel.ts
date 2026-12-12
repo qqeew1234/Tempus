@@ -1,10 +1,22 @@
 import type { WeatherCondition, WeatherIntensity } from '../engine/skyPalette';
 import { I18N, type Lang } from './i18n';
 
+export type PhenomenonKey =
+  | 'storm'
+  | 'blizzard'
+  | 'hail'
+  | 'aurora'
+  | 'dust'
+  | 'rainbow'
+  | 'heat'
+  | 'frost';
+
 export interface WeatherOverride {
   condition: WeatherCondition;
   intensity: WeatherIntensity;
   windSpeedMs?: number;
+  special?: PhenomenonKey | null;
+  glassRain?: boolean;
 }
 
 export interface WeatherTestCallbacks {
@@ -22,6 +34,31 @@ const CONDITIONS: readonly WeatherCondition[] = [
 ];
 
 const INTENSITIES: readonly WeatherIntensity[] = ['light', 'moderate', 'heavy'];
+
+const SPECIAL_PRESETS: ReadonlyArray<{
+  key: PhenomenonKey;
+  labelKey:
+    | 'presetStorm'
+    | 'presetBlizzard'
+    | 'presetHail'
+    | 'presetAurora'
+    | 'presetDust'
+    | 'presetRainbow'
+    | 'presetHeat'
+    | 'presetFrost';
+  condition: WeatherCondition;
+  intensity: WeatherIntensity;
+  windSpeedMs: number;
+}> = [
+  { key: 'storm', labelKey: 'presetStorm', condition: 'thunderstorm', intensity: 'heavy', windSpeedMs: 16 },
+  { key: 'blizzard', labelKey: 'presetBlizzard', condition: 'snow', intensity: 'heavy', windSpeedMs: 12 },
+  { key: 'hail', labelKey: 'presetHail', condition: 'rain', intensity: 'moderate', windSpeedMs: 6 },
+  { key: 'aurora', labelKey: 'presetAurora', condition: 'clear', intensity: 'light', windSpeedMs: 1 },
+  { key: 'dust', labelKey: 'presetDust', condition: 'cloudy', intensity: 'moderate', windSpeedMs: 9 },
+  { key: 'rainbow', labelKey: 'presetRainbow', condition: 'rain', intensity: 'light', windSpeedMs: 3 },
+  { key: 'heat', labelKey: 'presetHeat', condition: 'clear', intensity: 'light', windSpeedMs: 2 },
+  { key: 'frost', labelKey: 'presetFrost', condition: 'clear', intensity: 'light', windSpeedMs: 1 },
+];
 
 const WIND_PRESETS: ReadonlyArray<{
   speed: number;
@@ -125,6 +162,20 @@ export class WeatherTestPanel {
       `;
     }).join('');
 
+    const specialButtons = SPECIAL_PRESETS.map((preset) => {
+      const isActive = this.override?.special === preset.key;
+      return `
+        <button
+          type="button"
+          class="test-chip-btn"
+          data-special="${preset.key}"
+          data-active="${isActive ? 'true' : 'false'}"
+        >
+          ${pack[preset.labelKey]}
+        </button>
+      `;
+    }).join('');
+
     // Intensity has no effect under clear skies, so the row dims out.
     const intensityDisabled = activeCondition === 'clear';
 
@@ -157,6 +208,20 @@ export class WeatherTestPanel {
         </div>
       </div>
 
+      <div class="test-intensity-row mt-3 pt-3">
+        <div class="grid grid-cols-3 gap-1.5">
+          ${specialButtons}
+          <button
+            type="button"
+            class="test-chip-btn"
+            id="weather-test-glass-toggle"
+            data-active="${this.override?.glassRain === true ? 'true' : 'false'}"
+          >
+            ${pack.glassToggleLabel}
+          </button>
+        </div>
+      </div>
+
       <div class="mt-2">
         <button
           type="button"
@@ -181,6 +246,8 @@ export class WeatherTestPanel {
           condition: cond,
           intensity: this.override?.intensity ?? 'moderate',
           windSpeedMs: this.override?.windSpeedMs,
+          special: this.override?.special ?? null,
+          glassRain: this.override?.glassRain,
         };
         this.callbacks.onChangeOverride(this.override);
         this.render();
@@ -195,6 +262,8 @@ export class WeatherTestPanel {
           condition: cond,
           intensity,
           windSpeedMs: this.override?.windSpeedMs,
+          special: this.override?.special ?? null,
+          glassRain: this.override?.glassRain,
         };
         this.callbacks.onChangeOverride(this.override);
         this.render();
@@ -207,10 +276,45 @@ export class WeatherTestPanel {
           condition: this.override?.condition ?? 'rain',
           intensity: this.override?.intensity ?? 'moderate',
           windSpeedMs: Number(btn.dataset.windSpeed),
+          special: this.override?.special ?? null,
+          glassRain: this.override?.glassRain,
         };
         this.callbacks.onChangeOverride(this.override);
         this.render();
       });
+    });
+
+    this.container.querySelectorAll<HTMLButtonElement>('[data-special]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.special as PhenomenonKey;
+        const preset = SPECIAL_PRESETS.find((p) => p.key === key);
+        if (!preset) return;
+        if (this.override?.special === key) {
+          this.override = { ...this.override, special: null };
+        } else {
+          this.override = {
+            condition: preset.condition,
+            intensity: preset.intensity,
+            windSpeedMs: preset.windSpeedMs,
+            special: key,
+            glassRain: this.override?.glassRain,
+          };
+        }
+        this.callbacks.onChangeOverride(this.override);
+        this.render();
+      });
+    });
+
+    this.container.querySelector('#weather-test-glass-toggle')?.addEventListener('click', () => {
+      this.override = {
+        condition: this.override?.condition ?? 'rain',
+        intensity: this.override?.intensity ?? 'moderate',
+        windSpeedMs: this.override?.windSpeedMs,
+        special: this.override?.special ?? null,
+        glassRain: !(this.override?.glassRain ?? false),
+      };
+      this.callbacks.onChangeOverride(this.override);
+      this.render();
     });
 
     this.container.querySelector('#weather-test-strike-btn')?.addEventListener('click', () => {

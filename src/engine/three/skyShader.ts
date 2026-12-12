@@ -1,5 +1,5 @@
 import { ShaderMaterial, type IUniform } from 'three';
-import { MOUSE_DISPLACE_GLSL } from './glslNoise';
+import { MOUSE_DISPLACE_GLSL, NOISE_GLSL } from './glslNoise';
 
 /**
  * Fullscreen sky shader: a physically-flavoured atmosphere gradient
@@ -39,6 +39,14 @@ uniform float uCloudCover;
 uniform float uFlash;
 uniform vec2 uFlashPos;
 uniform float uMist;
+uniform float uStormDark;
+uniform float uWhiteout;
+uniform float uAurora;
+uniform float uDust;
+uniform float uRainbow;
+uniform float uHeatHaze;
+
+${NOISE_GLSL}
 
 ${MOUSE_DISPLACE_GLSL}
 
@@ -52,6 +60,10 @@ void main() {
   // Subtle cursor refraction: displaced UV drives the palette/mist/flash,
   // and a matching view-direction wobble shimmers sun, moon and stars.
   vec2 duv = mouseDisplace(vUv);
+  // Heat shimmer only in the lowest band (below the clock/dashboard area
+  // of interest the DOM text itself is never distorted — canvas only).
+  duv.y += sin(duv.x * 140.0 + uTime * 5.0) * 0.0012 * uHeatHaze
+    * (1.0 - smoothstep(0.0, 0.20, duv.y));
   vec3 dir = normalize(vWorldDirection + vec3((duv - vUv) * 1.6, 0.0));
   float alt = uSunAltitude;
   float dayF = smoothstep(-1.0, 9.0, alt);
@@ -164,6 +176,48 @@ void main() {
     }
   }
 
+  // Phenomena overlays (CPU-smoothed intensities, ~2s crossfades):
+  // storm slate, dust ochre shift, blizzard whiteout near the horizon.
+  if (uStormDark > 0.001) {
+    float lum = dot(col, vec3(0.299, 0.587, 0.114));
+    vec3 slate = vec3(0.30, 0.34, 0.42) * (0.35 + 0.65 * dayF) * (lum * 2.2 + 0.25);
+    col = mix(col, slate, uStormDark * 0.55);
+  }
+  if (uDust > 0.001) {
+    vec3 dustCol = mix(vec3(0.42, 0.33, 0.21), vec3(0.78, 0.62, 0.38), dayF);
+    col = mix(col, dustCol * (0.45 + 0.8 * dayF), uDust * 0.5);
+  }
+  if (uWhiteout > 0.001) {
+    vec3 whiteCol = vec3(0.82, 0.86, 0.92) * (0.22 + 0.78 * dayF);
+    float wBand = 1.0 - smoothstep(0.0, 0.55, duv.y);
+    col = mix(col, whiteCol, uWhiteout * (0.16 + wBand * 0.5));
+  }
+
+  // Aurora: slow vertical ray curtains in the upper night sky.
+  if (uAurora > 0.001) {
+    float edge = 0.60 + 0.045 * sin(duv.x * 7.0 + uTime * 0.11)
+      + (vnoise(vec2(duv.x * 2.0 - uTime * 0.05, 3.7)) - 0.5) * 0.10;
+    float band = smoothstep(edge - 0.04, edge + 0.22, duv.y)
+      * (1.0 - smoothstep(0.86, 1.0, duv.y));
+    float rays = fbm(vec2(duv.x * 38.0 - uTime * 0.07, duv.y * 1.3 + uTime * 0.01));
+    float rayShape = smoothstep(0.52, 0.85, rays);
+    vec3 acol = mix(vec3(0.10, 0.85, 0.45), vec3(0.15, 0.65, 0.85), smoothstep(0.55, 0.80, duv.y));
+    acol = mix(acol, vec3(0.55, 0.35, 0.90), smoothstep(0.80, 0.98, duv.y));
+    col += acol * band * (0.12 + 0.50 * rayShape) * uAurora * 0.22;
+  }
+
+  // Rainbow: faint spectrum arc behind the clouds.
+  if (uRainbow > 0.001) {
+    vec2 rp = (duv - vec2(0.78, -0.28)) * vec2(aspect, 1.0);
+    float rd = length(rp);
+    float bR = 1.0 - smoothstep(0.008, 0.032, abs(rd - 0.70));
+    float bG = 1.0 - smoothstep(0.008, 0.032, abs(rd - 0.63));
+    float bB = 1.0 - smoothstep(0.008, 0.032, abs(rd - 0.56));
+    float rAlpha = max(bR, max(bG, bB)) * uRainbow * 0.13
+      * (1.0 - uCloudCover * 0.45) * (0.35 + 0.65 * dayF);
+    col += vec3(bR, bG, bB) * rAlpha;
+  }
+
   // Sheet lightning: localised glow at the strike origin + ambient lift.
   vec2 fuv = (duv - uFlashPos) * vec2(aspect, 1.0);
   float sheet = exp(-dot(fuv, fuv) * 14.0) * 1.6 + 0.28;
@@ -204,6 +258,12 @@ export function createSkyMaterial(shared: Record<string, IUniform>): ShaderMater
       uFlash: shared.uFlash,
       uFlashPos: shared.uFlashPos,
       uMist: shared.uMist,
+      uStormDark: shared.uStormDark,
+      uWhiteout: shared.uWhiteout,
+      uAurora: shared.uAurora,
+      uDust: shared.uDust,
+      uRainbow: shared.uRainbow,
+      uHeatHaze: shared.uHeatHaze,
       uMouseUv: shared.uMouseUv,
       uMouseVel: shared.uMouseVel,
       uMouseSpeed: shared.uMouseSpeed,

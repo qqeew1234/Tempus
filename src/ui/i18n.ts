@@ -37,6 +37,15 @@ export interface I18nPack {
   windPresetBreeze: string;
   windPresetGale: string;
   windPresetStorm: string;
+  presetStorm: string;
+  presetBlizzard: string;
+  presetHail: string;
+  presetAurora: string;
+  presetDust: string;
+  presetRainbow: string;
+  presetHeat: string;
+  presetFrost: string;
+  glassToggleLabel: string;
   shareCopiedLabel: string;
   shareText: (phaseName: string, conditionLabel: string) => string;
   manualHideHintLabel: string;
@@ -82,6 +91,15 @@ export const I18N: Record<Lang, I18nPack> = {
     windPresetBreeze: '산들 3m/s',
     windPresetGale: '강풍 9m/s',
     windPresetStorm: '폭풍 16m/s',
+    presetStorm: '폭풍/태풍',
+    presetBlizzard: '눈보라',
+    presetHail: '우박',
+    presetAurora: '오로라',
+    presetDust: '황사',
+    presetRainbow: '무지개',
+    presetHeat: '폭염',
+    presetFrost: '혹한',
+    glassToggleLabel: '유리창 빗방울',
     shareCopiedLabel: '링크 복사됨',
     shareText: (phaseName, conditionLabel) =>
       `${phaseName} 하늘 · ${conditionLabel} 날씨 — 실시간 월페이퍼 TEMPUS`,
@@ -137,6 +155,15 @@ export const I18N: Record<Lang, I18nPack> = {
     windPresetBreeze: 'Breeze 3m/s',
     windPresetGale: 'Gale 9m/s',
     windPresetStorm: 'Storm 16m/s',
+    presetStorm: 'Storm/Typhoon',
+    presetBlizzard: 'Blizzard',
+    presetHail: 'Hail',
+    presetAurora: 'Aurora',
+    presetDust: 'Yellow dust',
+    presetRainbow: 'Rainbow',
+    presetHeat: 'Heat haze',
+    presetFrost: 'Deep freeze',
+    glassToggleLabel: 'Rain on glass',
     shareCopiedLabel: 'Link copied',
     shareText: (phaseName, conditionLabel) =>
       `${phaseName} sky · ${conditionLabel} — realtime wallpaper by TEMPUS`,

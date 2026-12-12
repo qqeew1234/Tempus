@@ -34,6 +34,11 @@ export interface SkyRenderState {
   windSpeedMs: number;
   windDirectionDeg: number;
   paletteStops?: readonly string[];
+  latitude?: number;
+  temperatureC?: number;
+  wmoCode?: number | null;
+  special?: string | null;
+  glassRain?: boolean;
 }
 
 export interface SkyPointer {
@@ -83,6 +88,17 @@ export class ThreeSkyRenderer {
   private paletteKey = '';
   private cloudOpacity = 0;
   private cloudShade = 0;
+  private phenom = {
+    storm: 0,
+    blizzard: 0,
+    hail: 0,
+    aurora: 0,
+    dust: 0,
+    rainbow: 0,
+    heat: 0,
+    frost: 0,
+    glass: 0,
+  };
   private mist = 0;
   private camX = 0;
   private camY = 0;
@@ -133,6 +149,14 @@ export class ThreeSkyRenderer {
       uWarpClock: { value: 0 },
       uWindNorm: { value: 0 },
       uCloudShade: { value: 0 },
+      uStormDark: { value: 0 },
+      uWhiteout: { value: 0 },
+      uAurora: { value: 0 },
+      uDust: { value: 0 },
+      uRainbow: { value: 0 },
+      uHeatHaze: { value: 0 },
+      uGlassIntensity: { value: 0 },
+      uFrostIntensity: { value: 0 },
       uCloudSeed: {
         value: new Vector2(
           (Date.now() % 100000) / 1000,
@@ -197,6 +221,8 @@ export class ThreeSkyRenderer {
     const fogH = this.frustumHeightAt(CAMERA_Z + 7);
     const boltH = this.frustumHeightAt(CAMERA_Z + 9);
     this.weather.setLayout(fogH * aspect, fogH, boltH * aspect, boltH);
+    const glassH = this.frustumHeightAt(CAMERA_Z + 2);
+    this.weather.setGlassLayout(glassH * aspect, glassH);
   }
 
   public render(rawDt: number, state: SkyRenderState, pointer: SkyPointer): void {
@@ -320,13 +346,70 @@ export class ThreeSkyRenderer {
               : 0;
     this.cloudShade += (shadeTarget - this.cloudShade) * Math.min(1, dt * 1.5);
     uniforms.uCloudShade.value = this.cloudShade;
+
+    // Phenomena targets from real data (WMO/temp/wind/latitude/sun) or the
+    // test-panel special preset, smoothed over ~2s for gentle crossfades.
+    const sp = state.special ?? null;
+    const temp = state.temperatureC;
+    const latAbs = Math.abs(state.latitude ?? 0);
+    const phenomTargets = {
+      storm:
+        sp === 'storm' ? 1 : state.condition === 'thunderstorm' && wind.smoothedSpeed >= 12 ? 1 : 0,
+      blizzard:
+        sp === 'blizzard' ? 1 : state.condition === 'snow' && wind.smoothedSpeed >= 8 ? 1 : 0,
+      hail: sp === 'hail' ? 1 : state.wmoCode === 96 || state.wmoCode === 99 ? 0.8 : 0,
+      aurora:
+        sp === 'aurora'
+          ? 0.85
+          : latAbs >= 60 && shaderAlt < -12 && cover < 0.35
+            ? 0.8
+            : 0,
+      dust:
+        sp === 'dust'
+          ? 1
+          : (state.condition === 'fog' && wind.smoothedSpeed >= 6) ||
+              (state.condition === 'cloudy' && wind.smoothedSpeed >= 9 && (temp ?? 0) >= 15)
+            ? 0.8
+            : 0,
+      rainbow:
+        sp === 'rainbow'
+          ? 0.85
+          : state.condition === 'rain' && shaderAlt > 5 && shaderAlt < 42
+            ? 0.6
+            : 0,
+      heat:
+        sp === 'heat' ? 0.9 : (temp ?? -99) >= 33 && shaderAlt > 25 ? 0.85 : 0,
+      frost:
+        sp === 'frost' ? 0.7 : temp !== undefined && temp <= -10 ? clamp01((-10 - temp) / 15) : 0,
+      glass:
+        state.glassRain !== undefined
+          ? state.glassRain
+            ? 1
+            : 0
+          : state.condition === 'rain' || state.condition === 'thunderstorm'
+            ? 1
+            : 0,
+    };
+    const phenomK = 1 - Math.exp(-dt / 0.9);
+    (Object.keys(phenomTargets) as Array<keyof typeof phenomTargets>).forEach((key) => {
+      this.phenom[key] += (phenomTargets[key] - this.phenom[key]) * phenomK;
+    });
+    uniforms.uStormDark.value = this.phenom.storm;
+    uniforms.uWhiteout.value = this.phenom.blizzard;
+    uniforms.uAurora.value = this.phenom.aurora;
+    uniforms.uDust.value = this.phenom.dust;
+    uniforms.uRainbow.value = this.phenom.rainbow;
+    uniforms.uHeatHaze.value = this.phenom.heat;
+    uniforms.uGlassIntensity.value = this.phenom.glass;
+    uniforms.uFrostIntensity.value = this.phenom.frost;
     (uniforms.uSunScreenDir.value as Vector2).set(
       this.sunDir.x,
       Math.max(this.sunDir.y, 0) * 0.75 + 0.12,
     );
 
-    // Horizon mist for heavy rain, lighter for storms/snow.
-    const mistTarget =
+    // Horizon mist for heavy rain, lighter for storms/snow; phenomena
+    // (storm banks, dust haze, blizzard whiteout) raise it further.
+    const mistTarget = Math.max(
       state.condition === 'rain' && state.intensity === 'heavy'
         ? 0.7
         : state.condition === 'thunderstorm'
@@ -335,11 +418,20 @@ export class ThreeSkyRenderer {
             : 0.4
           : state.condition === 'snow'
             ? 0.15
-            : 0;
+            : 0,
+      this.phenom.storm * 0.65,
+      this.phenom.dust * 0.5,
+      this.phenom.blizzard * 0.35,
+    );
     this.mist += (mistTarget - this.mist) * Math.min(1, dt * 1.5);
     uniforms.uMist.value = this.mist;
 
-    this.weather.update(dt, state, wind);
+    this.weather.update(dt, state, wind, {
+      hail: this.phenom.hail,
+      dust: this.phenom.dust,
+      glass: this.phenom.glass,
+      frost: this.phenom.frost,
+    });
     this.renderer.render(this.scene, this.camera);
   }
 

@@ -15,6 +15,13 @@ import {
 } from 'three';
 import type { SkyRenderState } from './skyRenderer';
 import type { WindFrame } from './windSystem';
+
+export interface PhenomenaLevels {
+  hail: number;
+  dust: number;
+  glass: number;
+  frost: number;
+}
 import { MOUSE_DISPLACE_GLSL, NOISE_GLSL } from './glslNoise';
 
 /**
@@ -47,6 +54,7 @@ vec2 cursorWorldAt(float z) {
 const RAIN_VERTEX = /* glsl */ `
 uniform float uRainClock;
 uniform float uGustAmt;
+uniform float uHailMix;
 uniform float uWindSlant;
 uniform float uPixelRatio;
 attribute float aScale;
@@ -59,7 +67,7 @@ ${CURSOR_WORLD_GLSL}
 
 void main() {
   vec3 p = position;
-  p.y = mod(p.y - uRainClock * (24.0 * aSpeed) + 20.0, 40.0) - 20.0;
+  p.y = mod(p.y - uRainClock * (24.0 * aSpeed) * (1.0 + uHailMix * 0.7) + 20.0, 40.0) - 20.0;
   p.x += uWindSlant * (20.0 - p.y) * 0.22;
   p.x = mod(p.x + 36.0, 72.0) - 36.0;
   // Rain only trembles near the cursor: a small nudge plus slant wobble,
@@ -76,7 +84,7 @@ void main() {
   }
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   float dist = max(-mv.z, 1.0);
-  gl_PointSize = clamp((22.0 * aScale) * (12.0 / dist) * (1.0 + uGustAmt * 0.5) * uPixelRatio, 5.0 * uPixelRatio, 40.0 * uPixelRatio);
+  gl_PointSize = clamp((22.0 * aScale) * (12.0 / dist) * (1.0 + uGustAmt * 0.5) * (1.0 - uHailMix * 0.4) * uPixelRatio, 5.0 * uPixelRatio, 40.0 * uPixelRatio);
   // Half-width of the streak in point-coord units (~0.75 device px), so the
   // rendered line stays ~1.5px thick at any point size / DPI.
   vHalfW = clamp((0.75 * uPixelRatio) / max(gl_PointSize, 1.0), 0.01, 0.45);
@@ -88,6 +96,7 @@ void main() {
 
 const RAIN_FRAGMENT = /* glsl */ `
 uniform float uAlpha;
+uniform float uHailMix;
 varying float vAlpha;
 varying float vSlant;
 varying float vHalfW;
@@ -98,9 +107,10 @@ void main() {
   float d = abs((pc.x - 0.5) + (pc.y - 0.5) * slant) / sqrt(1.0 + slant * slant);
   float column = 1.0 - smoothstep(vHalfW * 0.35, vHalfW, d);
   float yFade = pow(max(sin(3.14159 * pc.y), 0.0), 1.5);
-  float a = column * yFade * vAlpha * uAlpha * 0.32;
+  float a = column * yFade * vAlpha * uAlpha * 0.32 * (1.0 + uHailMix * 0.5);
   if (a < 0.003) discard;
-  gl_FragColor = vec4(vec3(0.72, 0.82, 0.98), a);
+  vec3 colr = mix(vec3(0.72, 0.82, 0.98), vec3(0.96, 0.98, 1.0), uHailMix);
+  gl_FragColor = vec4(colr, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -220,6 +230,103 @@ void main() {
 }
 `;
 
+const DUST_VERTEX = /* glsl */ `
+uniform float uTime;
+uniform float uDustAlpha;
+uniform float uPixelRatio;
+uniform vec2 uWindOffset;
+attribute float aSeed;
+varying float vAlpha;
+
+void main() {
+  vec3 p = position;
+  p.x = mod(p.x + uWindOffset.x * 160.0 + 36.0, 72.0) - 36.0;
+  p.y += sin(uTime * (0.4 + aSeed * 0.8) + aSeed * 40.0) * 0.35;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  float dist = max(-mv.z, 1.0);
+  gl_PointSize = clamp((2.2 + aSeed * 2.0) * (14.0 / dist) * uPixelRatio, 1.0 * uPixelRatio, 5.0 * uPixelRatio);
+  vAlpha = uDustAlpha * (0.35 + 0.65 * aSeed);
+  gl_Position = projectionMatrix * mv;
+}
+`;
+
+const DUST_FRAGMENT = /* glsl */ `
+varying float vAlpha;
+
+void main() {
+  float d = length(gl_PointCoord - 0.5);
+  float a = (1.0 - smoothstep(0.08, 0.5, d)) * vAlpha;
+  if (a < 0.003) discard;
+  gl_FragColor = vec4(vec3(0.85, 0.68, 0.42), a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+// Foreground glass: sparse droplets with two slow runners + corner frost.
+const GLASS_FRAGMENT = /* glsl */ `
+varying vec2 vUv;
+uniform float uTime;
+uniform vec2 uResolution;
+uniform float uGlassIntensity;
+uniform float uFrostIntensity;
+
+${NOISE_GLSL}
+
+float runnerAlpha(vec2 uv, float idx, float aspect) {
+  float cyc = fract(uTime * 0.03 + idx * 0.47);
+  float seed = floor(uTime * 0.03 + idx * 0.47) * 7.13 + idx * 13.7;
+  float rx = fract(seed * 12.34) * 0.9 + 0.05;
+  float ry = 0.94 - cyc * 0.8;
+  vec2 rp = (uv - vec2(rx, ry)) * vec2(aspect, 1.0);
+  float rd = length(rp);
+  float body = (1.0 - smoothstep(0.004, 0.010, rd)) * (1.0 - smoothstep(0.85, 1.0, cyc));
+  float trail = (1.0 - smoothstep(0.0, 0.005, abs(rp.x)))
+    * smoothstep(0.0, 0.03, rp.y) * (1.0 - smoothstep(0.09, 0.17, rp.y))
+    * (1.0 - smoothstep(0.7, 1.0, cyc));
+  return body * 0.8 + trail * 0.18;
+}
+
+void main() {
+  float aspect = uResolution.x / max(uResolution.y, 1.0);
+  vec2 cuv = vUv * vec2(aspect, 1.0);
+  vec2 g = cuv * 7.0;
+  vec2 cell = floor(g);
+  vec2 f = fract(g);
+  float h = hash21(cell);
+  float h2 = hash21(cell + vec2(7.3, 3.1));
+  float h3 = hash21(cell + vec2(2.9, 9.4));
+  float present = step(0.90, h);
+  vec2 cen = vec2(0.5) + (vec2(h2, h3) - 0.5) * 0.45;
+  float rad = mix(0.07, 0.17, h3);
+  float dd = length(f - cen);
+  float drop = present * (1.0 - smoothstep(rad * 0.7, rad, dd));
+  float spec = present * (1.0 - smoothstep(0.0, 0.10, length(f - cen - vec2(-0.08, -0.08))));
+  float rim = present * smoothstep(rad * 0.82, rad, dd) * (1.0 - smoothstep(rad, rad * 1.18, dd));
+
+  float runners = runnerAlpha(vUv, 0.0, aspect) + runnerAlpha(vUv, 1.0, aspect);
+  float glassA = (drop * 0.22 + spec * 0.30 + rim * 0.12 + runners * 0.4) * uGlassIntensity;
+
+  float cxL = 1.0 - smoothstep(0.0, 0.18, vUv.x);
+  float cxR = smoothstep(0.82, 1.0, vUv.x);
+  float cyB = 1.0 - smoothstep(0.0, 0.18, vUv.y);
+  float cyT = smoothstep(0.82, 1.0, vUv.y);
+  float corners = clamp(cxL * cyB + cxR * cyB + cxL * cyT + cxR * cyT, 0.0, 1.0);
+  vec2 logoD = (vUv - vec2(0.08, 0.93)) * vec2(aspect, 1.0);
+  corners *= smoothstep(0.10, 0.22, length(logoD));
+  float cryst = fbm(cuv * 22.0);
+  float frost = smoothstep(0.34, 0.62, cryst) * corners;
+  float frostA = frost * uFrostIntensity * 0.26;
+
+  float a = clamp(glassA + frostA, 0.0, 1.0);
+  if (a < 0.004) discard;
+  vec3 col = mix(vec3(0.78, 0.88, 1.0), vec3(0.86, 0.93, 1.0), clamp(frost * 2.0, 0.0, 1.0));
+  gl_FragColor = vec4(col, a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
 interface BoltPoint {
   x: number;
   y: number;
@@ -235,6 +342,10 @@ export class WeatherSystem {
   private snowMaterial: ShaderMaterial;
   private fogMesh: Mesh;
   private fogMaterial: ShaderMaterial;
+  private dust: Points;
+  private dustMaterial: ShaderMaterial;
+  private glassMesh: Mesh;
+  private glassMaterial: ShaderMaterial;
   private bolt: Mesh;
   private boltMaterial: MeshBasicMaterial;
   private boltPositions: Float32Array;
@@ -274,6 +385,7 @@ export class WeatherSystem {
       uniforms: {
         uRainClock: { value: 0 },
         uGustAmt: { value: 0 },
+        uHailMix: { value: 0 },
         uWindSlant: { value: 0.2 },
         uPixelRatio: shared.uPixelRatio,
         uAlpha: { value: 0 },
@@ -361,6 +473,60 @@ export class WeatherSystem {
     this.fogMesh.renderOrder = 9;
     scene.add(this.fogMesh);
 
+    // --- Dust motes (warm specks scrolling with the accumulated wind) ---
+    const MAX_DUST = 500;
+    const dustGeo = new BufferGeometry();
+    {
+      const pos = new Float32Array(MAX_DUST * 3);
+      const seed = new Float32Array(MAX_DUST);
+      for (let i = 0; i < MAX_DUST; i++) {
+        pos[i * 3] = (Math.random() - 0.5) * 72;
+        pos[i * 3 + 1] = (Math.random() - 0.5) * 40;
+        pos[i * 3 + 2] = -3 - Math.random() * 25;
+        seed[i] = Math.random();
+      }
+      dustGeo.setAttribute('position', new BufferAttribute(pos, 3));
+      dustGeo.setAttribute('aSeed', new BufferAttribute(seed, 1));
+    }
+    this.dustMaterial = new ShaderMaterial({
+      vertexShader: DUST_VERTEX,
+      fragmentShader: DUST_FRAGMENT,
+      uniforms: {
+        uTime: shared.uTime,
+        uDustAlpha: { value: 0 },
+        uPixelRatio: shared.uPixelRatio,
+        uWindOffset: shared.uWindOffset,
+      },
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+    });
+    this.dust = new Points(dustGeo, this.dustMaterial);
+    this.dust.frustumCulled = false;
+    this.dust.visible = false;
+    this.dust.renderOrder = 11;
+    scene.add(this.dust);
+
+    // --- Foreground glass (droplets + corner frost, below the HUD) ---
+    this.glassMaterial = new ShaderMaterial({
+      vertexShader: FOG_VERTEX,
+      fragmentShader: GLASS_FRAGMENT,
+      uniforms: {
+        uTime: shared.uTime,
+        uResolution: shared.uResolution,
+        uGlassIntensity: shared.uGlassIntensity,
+        uFrostIntensity: shared.uFrostIntensity,
+      },
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+    });
+    this.glassMesh = new Mesh(new PlaneGeometry(1, 1), this.glassMaterial);
+    this.glassMesh.frustumCulled = false;
+    this.glassMesh.visible = false;
+    this.glassMesh.renderOrder = 20;
+    scene.add(this.glassMesh);
+
     // --- Lightning bolt: one continuous ribbon mesh per strike (shared
     // vertices along each polyline, so joints never double-blend into
     // glowing nodes; width/brightness taper along the channel). ---
@@ -386,6 +552,11 @@ export class WeatherSystem {
     this.bolt.visible = false;
     this.bolt.renderOrder = 12;
     scene.add(this.bolt);
+  }
+
+  public setGlassLayout(width: number, height: number): void {
+    this.glassMesh.scale.set(width * 1.05, height * 1.05, 1);
+    this.glassMesh.position.set(0, 0, -2);
   }
 
   /** Frustum sizes (world units) at the fog and bolt planes, for layout. */
@@ -550,7 +721,12 @@ export class WeatherSystem {
     return Math.min(v, 1.4);
   }
 
-  public update(dt: number, state: SkyRenderState, wind: WindFrame): void {
+  public update(
+    dt: number,
+    state: SkyRenderState,
+    wind: WindFrame,
+    phenom: PhenomenaLevels,
+  ): void {
     const { condition, intensity } = state;
     const windSign = Math.sin((state.windDirectionDeg * Math.PI) / 180) >= 0 ? 1 : -1;
     const effWind = wind.effectiveSpeed;
@@ -571,9 +747,10 @@ export class WeatherSystem {
       geo.setDrawRange(0, count);
       const slantDeg = Math.max(2, Math.min(42, 2 + effWind * 2.4));
       this.rainMaterial.uniforms.uWindSlant.value =
-        (windSign * Math.tan((slantDeg * Math.PI) / 180)) / 0.9;
+        ((windSign * Math.tan((slantDeg * Math.PI) / 180)) / 0.9) * (1 - phenom.hail * 0.55);
       this.rainMaterial.uniforms.uRainClock.value = wind.rainClock;
       this.rainMaterial.uniforms.uGustAmt.value = rainGust;
+      this.rainMaterial.uniforms.uHailMix.value = phenom.hail;
       this.rainMaterial.uniforms.uAlpha.value =
         intensity === 'heavy' ? 1 : intensity === 'moderate' ? 0.8 : 0.55;
     }
@@ -605,6 +782,12 @@ export class WeatherSystem {
       if (palette1) fogColor.copy(palette1).lerp(new Color('#ffffff'), 0.35);
     }
 
+    this.dust.visible = phenom.dust > 0.02;
+    if (this.dust.visible) {
+      this.dustMaterial.uniforms.uDustAlpha.value = phenom.dust * 0.55;
+    }
+    this.glassMesh.visible = phenom.glass > 0.02 || phenom.frost > 0.02;
+
     // Automatic strikes while a UI thunderstorm is active.
     if (condition === 'thunderstorm') {
       this.autoTimer -= dt;
@@ -633,6 +816,10 @@ export class WeatherSystem {
     this.snowMaterial.dispose();
     this.fogMesh.geometry.dispose();
     this.fogMaterial.dispose();
+    this.dust.geometry.dispose();
+    this.dustMaterial.dispose();
+    this.glassMesh.geometry.dispose();
+    this.glassMaterial.dispose();
     this.bolt.geometry.dispose();
     this.boltMaterial.dispose();
   }
