@@ -458,22 +458,29 @@ body[data-sky-tone='light'] .test-badge {
   opacity: 1;
 }
 
-/* Manualhide / idle-hide (wallpaper mode): header, footer and phase ticks
-   fade away, leaving only the sky and the main clock. Idle hiding also
-   removes the cursor; manual hiding keeps it. */
-#app-header,
+/* Manual / idle hide (wallpaper mode): controls, footer and phase ticks
+   fade away completely, while the top-left brand block stays behind as a
+   faint watermark. Idle hiding also removes the cursor; manual keeps it. */
+#app-brand,
+#app-header-controls,
 #app-footer,
 #sky-phase-ticks {
   transition: opacity 0.5s ease;
 }
 
-body[data-manual-hidden='true'] #app-header,
+body[data-manual-hidden='true'] #app-header-controls,
 body[data-manual-hidden='true'] #app-footer,
 body[data-manual-hidden='true'] #sky-phase-ticks,
-body[data-idle-hidden='true'] #app-header,
+body[data-idle-hidden='true'] #app-header-controls,
 body[data-idle-hidden='true'] #app-footer,
 body[data-idle-hidden='true'] #sky-phase-ticks {
   opacity: 0;
+  pointer-events: none;
+}
+
+body[data-manual-hidden='true'] #app-brand,
+body[data-idle-hidden='true'] #app-brand {
+  opacity: 0.28;
   pointer-events: none;
 }
 
@@ -813,7 +820,8 @@ body[data-idle-hidden='true'] * {
   .obs-trigger-indicator,
   .phase-tick,
   .phase-tick-label,
-  #app-header,
+  #app-brand,
+  #app-header-controls,
   #app-footer,
   #sky-phase-ticks,
   #manual-hide-hint,
