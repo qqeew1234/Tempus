@@ -86,6 +86,14 @@ export class ThreeSkyRenderer {
   private camX = 0;
   private camY = 0;
   private mouseSmooth = new Vector2(0, 0);
+  private coarsePointer =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches;
+  private prevPointer = { x: 0, y: 0, has: false };
+  private mouseVelVec = new Vector2(0, 0);
+  private mouseUvSmooth = new Vector2(0.5, 0.5);
+  private tmpVel = new Vector2();
+  private tmpUv = new Vector2();
   private sunDir = new Vector3(0, 1, 0);
   private moonDir = new Vector3(0, -1, 0);
 
@@ -123,6 +131,9 @@ export class ThreeSkyRenderer {
       uWindOffset: { value: this.wind.windOffset },
       uWarpClock: { value: 0 },
       uWindNorm: { value: 0 },
+      uMouseUv: { value: this.mouseUvSmooth },
+      uMouseVel: { value: new Vector2(0, 0) },
+      uMouseSpeed: { value: 0 },
       uMouse: { value: this.mouseSmooth },
       uFlash: { value: 0 },
       uFlashPos: { value: new Vector2(0.7, 0.78) },
@@ -186,15 +197,52 @@ export class ThreeSkyRenderer {
     this.time += dt;
     this.resize();
 
+    // --- Cursor velocity tracking (fine pointers only; touch/reduced
+    // environments never feed refraction or particle interference) ---
+    const pointerUsable = pointer.active && !this.coarsePointer;
+    if (pointerUsable) {
+      if (this.prevPointer.has) {
+        const instX = (pointer.x - this.prevPointer.x) / dt;
+        const instY = (pointer.y - this.prevPointer.y) / dt;
+        if (Math.hypot(instX, instY) > 1) {
+          this.tmpVel.set(instX, instY);
+          this.mouseVelVec.lerp(this.tmpVel, 1 - Math.exp(-dt * 18));
+        } else {
+          // Stopped: exponential decay (~0.90/frame at 60fps) to zero.
+          this.mouseVelVec.multiplyScalar(Math.exp(-dt * 6.3));
+        }
+      }
+      this.prevPointer.x = pointer.x;
+      this.prevPointer.y = pointer.y;
+      this.prevPointer.has = true;
+      this.tmpUv.set(
+        pointer.x / Math.max(window.innerWidth, 1),
+        1 - pointer.y / Math.max(window.innerHeight, 1),
+      );
+      this.mouseUvSmooth.lerp(this.tmpUv, 1 - Math.exp(-dt * 12));
+    } else {
+      this.mouseVelVec.set(0, 0);
+      this.prevPointer.has = false;
+    }
+    const speedPx = this.mouseVelVec.length();
+    const strength = Math.min(1, speedPx / 900);
+    const uniformsEarly = this.shared;
+    uniformsEarly.uMouseSpeed.value = strength;
+    const inv = speedPx > 0.001 ? strength / speedPx : 0;
+    (uniformsEarly.uMouseVel.value as Vector2).set(
+      this.mouseVelVec.x * inv,
+      -this.mouseVelVec.y * inv,
+    );
+
     // --- Parallax: ease the camera a touch toward the pointer ---
-    const ndcX = pointer.active ? (pointer.x / Math.max(window.innerWidth, 1)) * 2 - 1 : 0;
-    const ndcY = pointer.active ? (pointer.y / Math.max(window.innerHeight, 1)) * 2 - 1 : 0;
+    const ndcX = pointerUsable ? this.mouseUvSmooth.x * 2 - 1 : 0;
+    const ndcY = pointerUsable ? this.mouseUvSmooth.y * 2 - 1 : 0;
     const lerpK = 1 - Math.exp(-dt * 3);
     this.camX += (ndcX * 0.55 - this.camX) * lerpK;
     this.camY += (-ndcY * 0.35 - this.camY) * lerpK;
     this.camera.position.set(this.camX, this.camY, CAMERA_Z);
     this.camera.lookAt(this.camX * 0.3, this.camY * 0.3, -10);
-    this.mouseSmooth.lerp(new Vector2(ndcX * 0.5, -ndcY * 0.5), lerpK);
+    this.mouseSmooth.set(ndcX * 0.5, -ndcY * 0.5);
 
     // --- Shared uniforms ---
     const uniforms = this.shared;

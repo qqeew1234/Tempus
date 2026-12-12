@@ -15,7 +15,7 @@ import {
 } from 'three';
 import type { SkyRenderState } from './skyRenderer';
 import type { WindFrame } from './windSystem';
-import { NOISE_GLSL } from './glslNoise';
+import { MOUSE_DISPLACE_GLSL, NOISE_GLSL } from './glslNoise';
 
 /**
  * GPU weather layer: wind-slanted rain streaks and depth-sorted snow are
@@ -29,6 +29,21 @@ const MAX_SNOW = 900;
 const MAX_BOLT_VERTICES = 1024;
 const MAX_BOLT_INDICES = 4096;
 
+// World-space cursor position at a particle's depth (camera at z=8, fov 55).
+const CURSOR_WORLD_GLSL = /* glsl */ `
+uniform vec2 uMouseUv;
+uniform vec2 uMouseVel;
+uniform float uMouseSpeed;
+uniform vec2 uResolution;
+
+vec2 cursorWorldAt(float z) {
+  float dist = max(8.0 - z, 1.0);
+  float halfH = 0.520569 * dist;
+  float halfW = halfH * (uResolution.x / max(uResolution.y, 1.0));
+  return vec2((uMouseUv.x * 2.0 - 1.0) * halfW, (uMouseUv.y * 2.0 - 1.0) * halfH);
+}
+`;
+
 const RAIN_VERTEX = /* glsl */ `
 uniform float uRainClock;
 uniform float uGustAmt;
@@ -40,11 +55,25 @@ varying float vAlpha;
 varying float vSlant;
 varying float vHalfW;
 
+${CURSOR_WORLD_GLSL}
+
 void main() {
   vec3 p = position;
   p.y = mod(p.y - uRainClock * (24.0 * aSpeed) + 20.0, 40.0) - 20.0;
   p.x += uWindSlant * (20.0 - p.y) * 0.22;
   p.x = mod(p.x + 36.0, 72.0) - 36.0;
+  // Rain only trembles near the cursor: a small nudge plus slant wobble,
+  // no bouncing (drops are too fast for physical deflection).
+  vec2 cWorld = cursorWorldAt(p.z);
+  vec2 toDrop = p.xy - cWorld;
+  float cRadius = 0.146 * max(8.0 - p.z, 1.0);
+  float cPush = 1.0 - smoothstep(0.0, cRadius, length(toDrop));
+  cPush *= cPush;
+  float cursorSlant = 0.0;
+  if (cPush > 0.001 && uMouseSpeed > 0.001) {
+    p.x += uMouseVel.x * cPush * uMouseSpeed * 0.6;
+    cursorSlant = uMouseVel.x * cPush * uMouseSpeed * 1.1;
+  }
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   float dist = max(-mv.z, 1.0);
   gl_PointSize = clamp((22.0 * aScale) * (12.0 / dist) * (1.0 + uGustAmt * 0.5) * uPixelRatio, 5.0 * uPixelRatio, 40.0 * uPixelRatio);
@@ -52,7 +81,7 @@ void main() {
   // rendered line stays ~1.5px thick at any point size / DPI.
   vHalfW = clamp((0.75 * uPixelRatio) / max(gl_PointSize, 1.0), 0.01, 0.45);
   vAlpha = smoothstep(2.5, 6.0, dist) * (1.0 - smoothstep(26.0, 34.0, dist) * 0.6);
-  vSlant = uWindSlant;
+  vSlant = uWindSlant + cursorSlant;
   gl_Position = projectionMatrix * mv;
 }
 `;
@@ -89,6 +118,8 @@ attribute float aSeed;
 varying float vAlpha;
 varying float vNear;
 
+${CURSOR_WORLD_GLSL}
+
 void main() {
   vec3 p = position;
   p.y = mod(p.y - uSnowClock * (1.2 + aScale * 1.1) + 20.0, 40.0) - 20.0;
@@ -100,6 +131,18 @@ void main() {
   p.x += sin(uTime * (1.7 + aSeed * 2.9) + aSeed * 91.0) * regime * (0.8 + aScale * 1.4) * (0.5 + uGust);
   p.x += uWindDrift * (20.0 - p.y) * (0.06 + regime * 0.10);
   p.x = mod(p.x + 36.0, 72.0) - 36.0;
+  // Cursor parting: flakes inside the cursor radius are pushed away and
+  // swept along the cursor velocity, then relax as speed decays to zero.
+  vec2 cWorld = cursorWorldAt(p.z);
+  vec2 toFlake = p.xy - cWorld;
+  float cDist = length(toFlake);
+  float cRadius = 0.146 * max(8.0 - p.z, 1.0);
+  float cPush = 1.0 - smoothstep(0.0, cRadius, cDist);
+  cPush *= cPush;
+  if (cPush > 0.001 && uMouseSpeed > 0.001) {
+    vec2 away = cDist > 0.001 ? toFlake / cDist : vec2(0.0, 1.0);
+    p.xy += (away * 1.9 + uMouseVel * 2.6) * cPush * uMouseSpeed;
+  }
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   float dist = max(-mv.z, 1.0);
   gl_PointSize = clamp((16.0 * aScale) * (10.0 / dist) * uPixelRatio, 1.5 * uPixelRatio, 54.0 * uPixelRatio);
@@ -146,18 +189,28 @@ uniform float uFlash;
 uniform vec2 uWindOffset;
 uniform float uWindNorm;
 uniform float uFogClock;
+uniform vec2 uResolution;
 
 ${NOISE_GLSL}
 
+${MOUSE_DISPLACE_GLSL}
+
 void main() {
+  // Cursor refraction pushes the fog layer aside locally; the cursor trail
+  // also thins density by up to ~22%, refilling as mouse speed decays.
+  vec2 duv = mouseDisplace(vUv);
   // Strong wind stretches the noise horizontally (wispy tearing) and the
   // accumulated wind offset scrolls it sideways without jumps.
   float dens = fbm(vec2(
-    vUv.x * mix(2.6, 1.4, uWindNorm) - uWindOffset.x * 1.3 + uFogClock * 0.006,
-    vUv.y * 1.4 - uFogClock * 0.004 + uWindOffset.y * 0.25));
+    duv.x * mix(2.6, 1.4, uWindNorm) - uWindOffset.x * 1.3 + uFogClock * 0.006,
+    duv.y * 1.4 - uFogClock * 0.004 + uWindOffset.y * 0.25));
+  float fAspect = uResolution.x / max(uResolution.y, 1.0);
+  float mDist = length((duv - uMouseUv) * vec2(fAspect, 1.0));
+  float mFall = (1.0 - smoothstep(0.0, 0.16, mDist)) * uMouseSpeed;
+  dens *= 1.0 - mFall * 0.22;
   float shape = smoothstep(0.32, 0.72, dens);
-  float vertical = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.6);
-  float edges = smoothstep(0.0, 0.18, vUv.x) * (1.0 - smoothstep(0.82, 1.0, vUv.x));
+  float vertical = pow(clamp(1.0 - duv.y, 0.0, 1.0), 1.6);
+  float edges = smoothstep(0.0, 0.18, duv.x) * (1.0 - smoothstep(0.82, 1.0, duv.x));
   float a = shape * vertical * edges * uAlpha * 0.85;
   if (a < 0.003) discard;
   vec3 col = uColor + vec3(0.62, 0.72, 1.0) * uFlash * 0.35;
@@ -224,6 +277,10 @@ export class WeatherSystem {
         uWindSlant: { value: 0.2 },
         uPixelRatio: shared.uPixelRatio,
         uAlpha: { value: 0 },
+        uMouseUv: shared.uMouseUv,
+        uMouseVel: shared.uMouseVel,
+        uMouseSpeed: shared.uMouseSpeed,
+        uResolution: shared.uResolution,
       },
       transparent: true,
       depthWrite: false,
@@ -263,6 +320,10 @@ export class WeatherSystem {
         uWindDrift: { value: 0 },
         uPixelRatio: shared.uPixelRatio,
         uAlpha: { value: 0 },
+        uMouseUv: shared.uMouseUv,
+        uMouseVel: shared.uMouseVel,
+        uMouseSpeed: shared.uMouseSpeed,
+        uResolution: shared.uResolution,
       },
       transparent: true,
       depthWrite: false,
@@ -285,6 +346,10 @@ export class WeatherSystem {
         uWindOffset: shared.uWindOffset,
         uWindNorm: shared.uWindNorm,
         uFogClock: { value: 0 },
+        uResolution: shared.uResolution,
+        uMouseUv: shared.uMouseUv,
+        uMouseVel: shared.uMouseVel,
+        uMouseSpeed: shared.uMouseSpeed,
       },
       transparent: true,
       depthWrite: false,

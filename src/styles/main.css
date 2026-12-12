@@ -205,21 +205,6 @@ body[data-sky-tone='light'] .test-badge {
   opacity: 1;
 }
 
-/* Cursor Glow */
-.mouse-light {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 280px;
-  height: 280px;
-  border-radius: 9999px;
-  mix-blend-mode: screen;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.45s ease;
-  will-change: transform;
-}
-
 /* Stage Blur when Modal Open */
 #main-stage-content {
   transition: filter 0.25s ease, opacity 0.25s ease, transform 0.25s ease;
@@ -885,7 +870,6 @@ body[data-idle-hidden='true'] * {
     animation: none;
   }
 
-  .mouse-light,
   #sky-canvas,
   .obs-trigger-btn,
   .hub-brand-link,

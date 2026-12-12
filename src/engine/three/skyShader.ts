@@ -1,4 +1,5 @@
 import { ShaderMaterial, type IUniform } from 'three';
+import { MOUSE_DISPLACE_GLSL } from './glslNoise';
 
 /**
  * Fullscreen sky shader: a physically-flavoured atmosphere gradient
@@ -39,6 +40,8 @@ uniform float uFlash;
 uniform vec2 uFlashPos;
 uniform float uMist;
 
+${MOUSE_DISPLACE_GLSL}
+
 float hash31(vec3 p) {
   p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
   p *= 17.0;
@@ -46,14 +49,17 @@ float hash31(vec3 p) {
 }
 
 void main() {
-  vec3 dir = normalize(vWorldDirection);
+  // Subtle cursor refraction: displaced UV drives the palette/mist/flash,
+  // and a matching view-direction wobble shimmers sun, moon and stars.
+  vec2 duv = mouseDisplace(vUv);
+  vec3 dir = normalize(vWorldDirection + vec3((duv - vUv) * 1.6, 0.0));
   float alt = uSunAltitude;
   float dayF = smoothstep(-1.0, 9.0, alt);
   float nightF = 1.0 - smoothstep(-13.0, -3.0, alt);
   float duskF = exp(-abs(alt - 0.5) * 0.14);
 
-  // Live site palette as the base gradient (vUv.y = 1 is the screen top).
-  float t = 1.0 - vUv.y;
+  // Live site palette as the base gradient (duv.y = 1 is the screen top).
+  float t = 1.0 - duv.y;
   vec3 pal = uPalette0;
   pal = mix(pal, uPalette1, smoothstep(0.0, 0.42, t));
   pal = mix(pal, uPalette2, smoothstep(0.42, 0.74, t));
@@ -143,14 +149,14 @@ void main() {
       vec2 head = start + vel * (mt * 0.42);
       vec2 tail = head - vel * 0.15;
       vec2 asp = vec2(aspect, 1.0);
-      vec2 rel = (vUv - tail) * asp;
+      vec2 rel = (duv - tail) * asp;
       vec2 seg = vel * 0.15 * asp;
       float hh = clamp(dot(rel, seg) / max(dot(seg, seg), 1e-6), 0.0, 1.0);
       float dist = length(rel - seg * hh);
       float taper = pow(hh, 3.0);
       float halfW = 0.00085 * taper + 0.00008;
       float streak = (1.0 - smoothstep(0.0, halfW, dist)) * taper;
-      float headDist = length((vUv - head) * asp);
+      float headDist = length((duv - head) * asp);
       float core = exp(-headDist * headDist / (0.0022 * 0.0022));
       float env = sin(3.14159 * mt);
       float meteor = (streak * 0.85 + core * 1.6) * env;
@@ -159,12 +165,12 @@ void main() {
   }
 
   // Sheet lightning: localised glow at the strike origin + ambient lift.
-  vec2 fuv = (vUv - uFlashPos) * vec2(aspect, 1.0);
+  vec2 fuv = (duv - uFlashPos) * vec2(aspect, 1.0);
   float sheet = exp(-dot(fuv, fuv) * 14.0) * 1.6 + 0.28;
   col += vec3(0.62, 0.70, 1.0) * uFlash * sheet;
 
   // Rain / storm mist pooling at the horizon.
-  float mistBand = 1.0 - smoothstep(0.0, 0.55, vUv.y);
+  float mistBand = 1.0 - smoothstep(0.0, 0.55, duv.y);
   vec3 mistCol = mix(vec3(0.10, 0.12, 0.18), vec3(0.62, 0.68, 0.78), dayF);
   col = mix(col, mistCol, mistBand * uMist * 0.55);
 
@@ -198,6 +204,9 @@ export function createSkyMaterial(shared: Record<string, IUniform>): ShaderMater
       uFlash: shared.uFlash,
       uFlashPos: shared.uFlashPos,
       uMist: shared.uMist,
+      uMouseUv: shared.uMouseUv,
+      uMouseVel: shared.uMouseVel,
+      uMouseSpeed: shared.uMouseSpeed,
     },
     depthWrite: false,
     depthTest: false,

@@ -1,5 +1,5 @@
 import { ShaderMaterial, type IUniform } from 'three';
-import { NOISE_GLSL } from './glslNoise';
+import { MOUSE_DISPLACE_GLSL, NOISE_GLSL } from './glslNoise';
 
 /**
  * Procedural FBM cloud layer: two parallax strata (fast low deck, slow high
@@ -33,6 +33,8 @@ uniform vec2 uFlashPos;
 
 ${NOISE_GLSL}
 
+${MOUSE_DISPLACE_GLSL}
+
 void main() {
   float alt = uSunAltitude;
   float dayF = smoothstep(-1.0, 9.0, alt);
@@ -40,7 +42,8 @@ void main() {
   float duskF = exp(-abs(alt - 0.5) * 0.14);
 
   float aspect = uResolution.x / max(uResolution.y, 1.0);
-  vec2 cuv = vUv * vec2(aspect, 1.0);
+  vec2 duv = mouseDisplace(vUv);
+  vec2 cuv = duv * vec2(aspect, 1.0);
 
   // Domain warping: stronger wind morphs the field faster and shears it
   // horizontally so clouds churn instead of sliding like a static image.
@@ -73,12 +76,12 @@ void main() {
     * (warm * duskF * 0.85 + vec3(0.50, 0.62, 0.88) * nightF * 0.55 + vec3(0.9) * dayF * 0.22);
 
   // Sheet lightning glow inside the cloud bank.
-  vec2 fuv = (vUv - uFlashPos) * vec2(aspect, 1.0);
+  vec2 fuv = (duv - uFlashPos) * vec2(aspect, 1.0);
   float sheet = exp(-dot(fuv, fuv) * 10.0) * 1.4 + 0.22;
   col += vec3(0.62, 0.72, 1.0) * uFlash * sheet;
 
   float a = cov * uOpacity;
-  a *= mix(0.45, 1.0, smoothstep(0.0, 0.30, vUv.y));
+  a *= mix(0.45, 1.0, smoothstep(0.0, 0.30, duv.y));
   if (a < 0.003) discard;
 
   gl_FragColor = vec4(col, a);
@@ -104,6 +107,9 @@ export function createCloudMaterial(shared: Record<string, IUniform>): ShaderMat
       uMouse: shared.uMouse,
       uFlash: shared.uFlash,
       uFlashPos: shared.uFlashPos,
+      uMouseUv: shared.uMouseUv,
+      uMouseVel: shared.uMouseVel,
+      uMouseSpeed: shared.uMouseSpeed,
     },
     transparent: true,
     depthWrite: false,

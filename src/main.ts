@@ -75,7 +75,6 @@ function getInitialLang(): Lang {
 
 function bootstrap(): void {
   const canvasEl = document.getElementById('sky-canvas') as HTMLCanvasElement | null;
-  const mouseLightEl = document.getElementById('mouse-light');
   const globeModalEl = document.getElementById('globe-modal');
   const globeTriggerBtn = document.getElementById('globe-trigger-btn');
   const testPanelEl = document.getElementById('weather-test-panel');
@@ -121,15 +120,6 @@ function bootstrap(): void {
   // Latest phase/condition labels for the share sheet text.
   let sharePhaseName = '';
   let shareConditionLabel = '';
-
-  // Cursor glow inertia
-  const mouse = {
-    x: window.innerWidth * 0.5,
-    y: window.innerHeight * 0.4,
-    tx: window.innerWidth * 0.5,
-    ty: window.innerHeight * 0.4,
-    visible: false,
-  };
 
   const getEffectiveWeather = () =>
     resolveEffectiveWeather(state.weather, state.weatherOverride);
@@ -315,6 +305,8 @@ function bootstrap(): void {
     idleTimer = window.setTimeout(() => {
       idleHidden = true;
       document.body.dataset.idleHidden = 'true';
+      // No residual cursor refraction/interaction while the cursor is hidden.
+      canvasEngine.clearPointer();
     }, IDLE_HIDE_MS);
   };
 
@@ -551,11 +543,10 @@ function bootstrap(): void {
     'pointermove',
     (e) => {
       noteActivity(e);
-      canvasEngine.setPointer(e.clientX, e.clientY, true);
-      if (e.pointerType === 'mouse') {
-        mouse.tx = e.clientX;
-        mouse.ty = e.clientY;
-        mouse.visible = true;
+      // Cursor physics/refraction only track fine pointers (mouse/pen);
+      // touch movement never feeds the effects.
+      if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
+        canvasEngine.setPointer(e.clientX, e.clientY, true);
       }
     },
     { passive: true },
@@ -563,7 +554,6 @@ function bootstrap(): void {
 
   window.addEventListener('pointerleave', () => {
     canvasEngine.clearPointer();
-    mouse.visible = false;
   });
 
   // Click / tap sky during thunderstorm triggers a lightning bolt above that X
@@ -666,17 +656,6 @@ function bootstrap(): void {
       windDirectionDeg: eff.windDirectionDeg,
       paletteStops: sky.hexStops,
     });
-
-    // Update Cursor Glow
-    if (mouseLightEl) {
-      const s = Math.min(1, rawDt * 8.5);
-      mouse.x += (mouse.tx - mouse.x) * s;
-      mouse.y += (mouse.ty - mouse.y) * s;
-      mouseLightEl.style.opacity = mouse.visible ? '1' : '0';
-      mouseLightEl.style.transform = `translate3d(${(mouse.x - 140).toFixed(1)}px, ${(mouse.y - 140).toFixed(1)}px, 0)`;
-      const [lr, lg, lb] = sky.lightRgb;
-      mouseLightEl.style.background = `radial-gradient(circle at center, rgba(${lr}, ${lg}, ${lb}, ${sky.isDay ? 0.18 : 0.14}) 0%, rgba(${lr}, ${lg}, ${lb}, 0.04) 44%, transparent 72%)`;
-    }
 
     // Update HUD smoothly (every frame during city transition or once per second)
     if (hudDirty || timeParts.second !== lastHudSec || Math.abs(diff) > 0.002) {
