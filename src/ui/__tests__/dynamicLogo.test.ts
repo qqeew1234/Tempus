@@ -38,6 +38,15 @@ describe('buildTempusLogoSvg', () => {
     expect(svg).toContain('stop-color="#FB923C"');
   });
 
+  it('omits the plate for the header mark when withBackground is false', () => {
+    const header = buildTempusLogoSvg(input(), { withBackground: false });
+    expect(header).not.toContain('<rect');
+    expect(header).toContain('stroke="rgba(255, 255, 255, 0.12)"');
+    expect(header).toContain('stroke-dasharray="119.38"');
+    // Default (favicon) keeps the dark rounded plate.
+    expect(buildTempusLogoSvg(input())).toContain('<rect');
+  });
+
   it('runs on a 12-hour cycle: full at 12:00/00:00, 3% floor just after', () => {
     expect(logoClockProgress(0, 0)).toBe(1);
     expect(logoClockProgress(12, 0)).toBe(1);
@@ -125,8 +134,12 @@ describe('DynamicBrandLogo', () => {
 
     expect(logo.update(input())).toBe(true);
     expect(slot.innerHTML).toContain('viewBox="0 0 64 64"');
+    // Header mark is plate-less; the favicon keeps the dark rounded plate.
+    expect(slot.innerHTML).not.toContain('<rect');
     expect(link.href).toMatch(/^data:image\/svg\+xml;charset=utf-8,/);
-    expect(decodeURIComponent(link.href.split(',')[1])).toBe(slot.innerHTML);
+    const faviconSvg = decodeURIComponent(link.href.split(',')[1]);
+    expect(faviconSvg).toContain('<rect x="2" y="2" width="60" height="60" rx="16"');
+    expect(faviconSvg).not.toBe(slot.innerHTML);
 
     // Same minute / weather / band / background: no DOM churn.
     expect(logo.update(input())).toBe(false);

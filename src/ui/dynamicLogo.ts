@@ -88,7 +88,20 @@ export function logoClockProgress(hours: number, minutes: number): number {
   return minutesIn12h === 0 ? 1 : Math.max(0.03, minutesIn12h / 720);
 }
 
-export function buildTempusLogoSvg(input: DynamicLogoInput): string {
+export interface BuildLogoOptions {
+  /**
+   * Include the dark rounded plate behind the ring. The tab favicon keeps
+   * it for legibility on light browser chrome; the header mark omits it so
+   * only the track + progress ring render over the sky.
+   */
+  withBackground?: boolean;
+}
+
+export function buildTempusLogoSvg(
+  input: DynamicLogoInput,
+  options: BuildLogoOptions = {},
+): string {
+  const withBackground = options.withBackground ?? true;
   const background = input.paletteStops?.[0] ?? LOGO_DEFAULT_BACKGROUND;
   const track = LOGO_TRACK_COLOR;
   const [gradientStart, gradientEnd] = resolveRingGradient(
@@ -97,8 +110,11 @@ export function buildTempusLogoSvg(input: DynamicLogoInput): string {
   );
   const progress = logoClockProgress(input.hours, input.minutes);
   const dashOffset = RING_CIRCUMFERENCE * (1 - progress);
+  const plate = withBackground
+    ? `<rect x="2" y="2" width="60" height="60" rx="16" fill="${background}"/>`
+    : '';
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="${GRADIENT_ID}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${gradientStart}"/><stop offset="100%" stop-color="${gradientEnd}"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="16" fill="${background}"/><circle cx="32" cy="32" r="19" fill="none" stroke="${track}" stroke-width="9"/><circle cx="32" cy="32" r="19" fill="none" stroke="url(#${GRADIENT_ID})" stroke-width="9" stroke-linecap="round" stroke-dasharray="${RING_CIRCUMFERENCE.toFixed(2)}" stroke-dashoffset="${dashOffset.toFixed(2)}" transform="rotate(-90 32 32)"/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="${GRADIENT_ID}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${gradientStart}"/><stop offset="100%" stop-color="${gradientEnd}"/></linearGradient></defs>${plate}<circle cx="32" cy="32" r="19" fill="none" stroke="${track}" stroke-width="9"/><circle cx="32" cy="32" r="19" fill="none" stroke="url(#${GRADIENT_ID})" stroke-width="9" stroke-linecap="round" stroke-dasharray="${RING_CIRCUMFERENCE.toFixed(2)}" stroke-dashoffset="${dashOffset.toFixed(2)}" transform="rotate(-90 32 32)"/></svg>`;
 }
 
 /**
@@ -125,10 +141,12 @@ export class DynamicBrandLogo {
     if (key === this.lastKey) return false;
     this.lastKey = key;
 
-    const svg = buildTempusLogoSvg(input);
+    // Header mark: transparent plate-less ring over the sky. Favicon:
+    // same ring on the dark rounded plate for light browser chrome.
     if (this.headerSlot) {
-      this.headerSlot.innerHTML = svg;
+      this.headerSlot.innerHTML = buildTempusLogoSvg(input, { withBackground: false });
     }
+    const faviconSvg = buildTempusLogoSvg(input, { withBackground: true });
 
     let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (!link) {
@@ -137,7 +155,7 @@ export class DynamicBrandLogo {
       link.setAttribute('type', 'image/svg+xml');
       document.head.appendChild(link);
     }
-    link.href = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    link.href = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(faviconSvg)}`;
     return true;
   }
 }
