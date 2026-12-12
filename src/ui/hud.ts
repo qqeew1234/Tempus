@@ -34,7 +34,7 @@ export class HudController {
   /** Static HUD elements are resolved once instead of scanning the DOM per update. */
   private el(id: string): HTMLElement | null {
     if (!this.elCache.has(id)) {
-      this.elCache.set(id, this.el(id));
+      this.elCache.set(id, document.getElementById(id));
     }
     return this.elCache.get(id) ?? null;
   }
