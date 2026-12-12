@@ -321,7 +321,9 @@ function bootstrap(): void {
 
   window.addEventListener('keydown', (e) => {
     const target = e.target as HTMLElement | null;
-    if (target?.closest('input, textarea, [contenteditable]')) return;
+    if (typeof target?.closest === 'function' && target.closest('input, textarea, [contenteditable]')) {
+      return;
+    }
     if (e.key === 'Escape') {
       if (zenOn) {
         setZen(false);
