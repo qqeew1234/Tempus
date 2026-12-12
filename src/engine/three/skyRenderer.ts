@@ -16,6 +16,7 @@ import { getMoonPhase } from '../solar';
 import { createSkyMaterial } from './skyShader';
 import { createCloudMaterial } from './cloudShader';
 import { WeatherSystem } from './weatherSystem';
+import { WindSystem } from './windSystem';
 
 /** Per-frame state pushed from the main loop (same shape as the old 2D engine). */
 export interface SkyRenderState {
@@ -72,6 +73,7 @@ export class ThreeSkyRenderer {
   private cloudMesh: Mesh;
   private cloudMaterial: ShaderMaterial;
   private weather: WeatherSystem;
+  private wind = new WindSystem();
   private shared: Record<string, IUniform>;
 
   private time = 0;
@@ -118,7 +120,9 @@ export class ThreeSkyRenderer {
       uCloudCover: { value: 0 },
       uOpacity: { value: 0 },
       uSunScreenDir: { value: new Vector2(0, 1) },
-      uWindVec: { value: new Vector2(0.004, 0) },
+      uWindOffset: { value: this.wind.windOffset },
+      uWarpClock: { value: 0 },
+      uWindNorm: { value: 0 },
       uMouse: { value: this.mouseSmooth },
       uFlash: { value: 0 },
       uFlashPos: { value: new Vector2(0.7, 0.78) },
@@ -241,12 +245,11 @@ export class ThreeSkyRenderer {
     this.cloudOpacity += (targetOpacity - this.cloudOpacity) * Math.min(1, dt * 2);
     uniforms.uOpacity.value = this.cloudOpacity;
 
-    const windRad = (state.windDirectionDeg * Math.PI) / 180;
-    const windSpeed = 0.003 + Math.min(state.windSpeedMs, 18) * 0.0016;
-    (uniforms.uWindVec.value as Vector2).set(
-      Math.sin(windRad) * windSpeed,
-      Math.cos(windRad) * windSpeed * 0.35,
-    );
+    // Central wind: smoothed speed + gusts, CPU-integrated offsets/clocks
+    // shared by clouds (via uniforms) and the weather particle systems.
+    const wind = this.wind.update(dt, state.windSpeedMs, state.windDirectionDeg);
+    uniforms.uWarpClock.value = wind.warpClock;
+    uniforms.uWindNorm.value = clamp01(wind.effectiveSpeed / 16);
     (uniforms.uSunScreenDir.value as Vector2).set(
       this.sunDir.x,
       Math.max(this.sunDir.y, 0) * 0.75 + 0.12,
@@ -266,7 +269,7 @@ export class ThreeSkyRenderer {
     this.mist += (mistTarget - this.mist) * Math.min(1, dt * 1.5);
     uniforms.uMist.value = this.mist;
 
-    this.weather.update(dt, state);
+    this.weather.update(dt, state, wind);
     this.renderer.render(this.scene, this.camera);
   }
 

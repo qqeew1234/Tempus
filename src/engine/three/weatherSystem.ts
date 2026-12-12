@@ -14,6 +14,7 @@ import {
   Vector2,
 } from 'three';
 import type { SkyRenderState } from './skyRenderer';
+import type { WindFrame } from './windSystem';
 import { NOISE_GLSL } from './glslNoise';
 
 /**
@@ -29,7 +30,8 @@ const MAX_BOLT_VERTICES = 1024;
 const MAX_BOLT_INDICES = 4096;
 
 const RAIN_VERTEX = /* glsl */ `
-uniform float uTime;
+uniform float uRainClock;
+uniform float uGustAmt;
 uniform float uWindSlant;
 uniform float uPixelRatio;
 attribute float aScale;
@@ -40,12 +42,12 @@ varying float vHalfW;
 
 void main() {
   vec3 p = position;
-  p.y = mod(p.y - uTime * (24.0 * aSpeed) + 20.0, 40.0) - 20.0;
+  p.y = mod(p.y - uRainClock * (24.0 * aSpeed) + 20.0, 40.0) - 20.0;
   p.x += uWindSlant * (20.0 - p.y) * 0.22;
   p.x = mod(p.x + 36.0, 72.0) - 36.0;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   float dist = max(-mv.z, 1.0);
-  gl_PointSize = clamp((22.0 * aScale) * (12.0 / dist) * uPixelRatio, 5.0 * uPixelRatio, 34.0 * uPixelRatio);
+  gl_PointSize = clamp((22.0 * aScale) * (12.0 / dist) * (1.0 + uGustAmt * 0.5) * uPixelRatio, 5.0 * uPixelRatio, 40.0 * uPixelRatio);
   // Half-width of the streak in point-coord units (~0.75 device px), so the
   // rendered line stays ~1.5px thick at any point size / DPI.
   vHalfW = clamp((0.75 * uPixelRatio) / max(gl_PointSize, 1.0), 0.01, 0.45);
@@ -77,6 +79,9 @@ void main() {
 
 const SNOW_VERTEX = /* glsl */ `
 uniform float uTime;
+uniform float uSnowClock;
+uniform float uWindSpeed;
+uniform float uGust;
 uniform float uWindDrift;
 uniform float uPixelRatio;
 attribute float aScale;
@@ -86,9 +91,14 @@ varying float vNear;
 
 void main() {
   vec3 p = position;
-  p.y = mod(p.y - uTime * (1.2 + aScale * 1.1) + 20.0, 40.0) - 20.0;
-  p.x += sin(uTime * (0.5 + aSeed * 1.4) + aSeed * 43.7) * (0.5 + aScale * 0.8);
-  p.x += uWindDrift * (20.0 - p.y) * 0.06;
+  p.y = mod(p.y - uSnowClock * (1.2 + aScale * 1.1) + 20.0, 40.0) - 20.0;
+  // Regimes: calm = gentle vertical sway, breezy = diagonal drift with
+  // growing turbulence, storm = gust-driven sideways swirl.
+  float regime = smoothstep(2.0, 7.0, uWindSpeed);
+  float swayAmp = mix(0.5 + aScale * 0.8, 1.6 + aScale * 2.2, regime);
+  p.x += sin(uTime * (0.5 + aSeed * 1.4) + aSeed * 43.7) * swayAmp;
+  p.x += sin(uTime * (1.7 + aSeed * 2.9) + aSeed * 91.0) * regime * (0.8 + aScale * 1.4) * (0.5 + uGust);
+  p.x += uWindDrift * (20.0 - p.y) * (0.06 + regime * 0.10);
   p.x = mod(p.x + 36.0, 72.0) - 36.0;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   float dist = max(-mv.z, 1.0);
@@ -130,15 +140,21 @@ void main() {
 
 const FOG_FRAGMENT = /* glsl */ `
 varying vec2 vUv;
-uniform float uTime;
 uniform float uAlpha;
 uniform vec3 uColor;
 uniform float uFlash;
+uniform vec2 uWindOffset;
+uniform float uWindNorm;
+uniform float uFogClock;
 
 ${NOISE_GLSL}
 
 void main() {
-  float dens = fbm(vec2(vUv.x * 3.0, vUv.y * 1.4) + vec2(uTime * 0.012, -uTime * 0.004));
+  // Strong wind stretches the noise horizontally (wispy tearing) and the
+  // accumulated wind offset scrolls it sideways without jumps.
+  float dens = fbm(vec2(
+    vUv.x * mix(2.6, 1.4, uWindNorm) - uWindOffset.x * 1.3 + uFogClock * 0.006,
+    vUv.y * 1.4 - uFogClock * 0.004 + uWindOffset.y * 0.25));
   float shape = smoothstep(0.32, 0.72, dens);
   float vertical = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.6);
   float edges = smoothstep(0.0, 0.18, vUv.x) * (1.0 - smoothstep(0.82, 1.0, vUv.x));
@@ -203,7 +219,8 @@ export class WeatherSystem {
       vertexShader: RAIN_VERTEX,
       fragmentShader: RAIN_FRAGMENT,
       uniforms: {
-        uTime: shared.uTime,
+        uRainClock: { value: 0 },
+        uGustAmt: { value: 0 },
         uWindSlant: { value: 0.2 },
         uPixelRatio: shared.uPixelRatio,
         uAlpha: { value: 0 },
@@ -240,6 +257,9 @@ export class WeatherSystem {
       fragmentShader: SNOW_FRAGMENT,
       uniforms: {
         uTime: shared.uTime,
+        uSnowClock: { value: 0 },
+        uWindSpeed: { value: 0 },
+        uGust: { value: 0 },
         uWindDrift: { value: 0 },
         uPixelRatio: shared.uPixelRatio,
         uAlpha: { value: 0 },
@@ -259,10 +279,12 @@ export class WeatherSystem {
       vertexShader: FOG_VERTEX,
       fragmentShader: FOG_FRAGMENT,
       uniforms: {
-        uTime: shared.uTime,
         uAlpha: { value: 0 },
         uColor: { value: new Color('#dbe7f2') },
         uFlash: shared.uFlash,
+        uWindOffset: shared.uWindOffset,
+        uWindNorm: shared.uWindNorm,
+        uFogClock: { value: 0 },
       },
       transparent: true,
       depthWrite: false,
@@ -463,12 +485,14 @@ export class WeatherSystem {
     return Math.min(v, 1.4);
   }
 
-  public update(dt: number, state: SkyRenderState): void {
+  public update(dt: number, state: SkyRenderState, wind: WindFrame): void {
     const { condition, intensity } = state;
     const windSign = Math.sin((state.windDirectionDeg * Math.PI) / 180) >= 0 ? 1 : -1;
-    const windFactor = Math.min(1, state.windSpeedMs / 12);
+    const effWind = wind.effectiveSpeed;
+    const rainGust = wind.gust * Math.min(1, wind.smoothedSpeed / 6);
 
-    // Rain + storm share the streak system.
+    // Rain + storm share the streak system. Slant angle grows with the
+    // effective (gust-inclusive) wind: ~3° calm, ~40° in storm gusts.
     const raining = condition === 'rain' || condition === 'thunderstorm';
     this.rain.visible = raining;
     if (raining) {
@@ -480,7 +504,11 @@ export class WeatherSystem {
             ? Math.round(MAX_RAIN * 0.7)
             : Math.round(MAX_RAIN * 0.42);
       geo.setDrawRange(0, count);
-      this.rainMaterial.uniforms.uWindSlant.value = windSign * (0.08 + windFactor * 0.75);
+      const slantDeg = Math.max(2, Math.min(42, 2 + effWind * 2.4));
+      this.rainMaterial.uniforms.uWindSlant.value =
+        (windSign * Math.tan((slantDeg * Math.PI) / 180)) / 0.9;
+      this.rainMaterial.uniforms.uRainClock.value = wind.rainClock;
+      this.rainMaterial.uniforms.uGustAmt.value = rainGust;
       this.rainMaterial.uniforms.uAlpha.value =
         intensity === 'heavy' ? 1 : intensity === 'moderate' ? 0.8 : 0.55;
     }
@@ -492,7 +520,10 @@ export class WeatherSystem {
       const count =
         intensity === 'heavy' ? MAX_SNOW : intensity === 'moderate' ? Math.round(MAX_SNOW * 0.66) : Math.round(MAX_SNOW * 0.4);
       geo.setDrawRange(0, count);
-      this.snowMaterial.uniforms.uWindDrift.value = windSign * state.windSpeedMs * 0.35;
+      this.snowMaterial.uniforms.uSnowClock.value = wind.snowFallClock;
+      this.snowMaterial.uniforms.uWindSpeed.value = effWind;
+      this.snowMaterial.uniforms.uGust.value = wind.gust;
+      this.snowMaterial.uniforms.uWindDrift.value = windSign * effWind * 0.35;
       this.snowMaterial.uniforms.uAlpha.value =
         intensity === 'heavy' ? 1 : intensity === 'moderate' ? 0.9 : 0.7;
     }
@@ -500,8 +531,10 @@ export class WeatherSystem {
     const foggy = condition === 'fog';
     this.fogMesh.visible = foggy;
     if (foggy) {
+      const windFade = 1 - Math.min(1, effWind / 16) * 0.45;
       this.fogMaterial.uniforms.uAlpha.value =
-        intensity === 'heavy' ? 0.95 : intensity === 'moderate' ? 0.7 : 0.45;
+        (intensity === 'heavy' ? 0.95 : intensity === 'moderate' ? 0.7 : 0.45) * windFade;
+      this.fogMaterial.uniforms.uFogClock.value = wind.fogClock;
       const palette1 = this.shared.uPalette1?.value as Color | undefined;
       const fogColor = this.fogMaterial.uniforms.uColor.value as Color;
       if (palette1) fogColor.copy(palette1).lerp(new Color('#ffffff'), 0.35);

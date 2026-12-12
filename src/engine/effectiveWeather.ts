@@ -15,6 +15,7 @@ export interface EffectiveWeather {
 export interface WeatherOverrideInput {
   condition: WeatherCondition;
   intensity: WeatherIntensity;
+  windSpeedMs?: number;
 }
 
 const FALLBACK: EffectiveWeather = {
@@ -45,7 +46,7 @@ function fromOverride(override: WeatherOverrideInput): EffectiveWeather {
           : cond === 'thunderstorm'
             ? 96
             : 82;
-  const windSpeedMs =
+  const defaultWindSpeedMs =
     cond === 'thunderstorm'
       ? 12.5
       : cond === 'rain'
@@ -55,6 +56,7 @@ function fromOverride(override: WeatherOverrideInput): EffectiveWeather {
         : cond === 'snow'
           ? 3.2
           : 2.4;
+  const windSpeedMs = override.windSpeedMs ?? defaultWindSpeedMs;
   const rainMm =
     cond === 'thunderstorm'
       ? intensity === 'heavy'

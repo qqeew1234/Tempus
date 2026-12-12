@@ -24,7 +24,9 @@ uniform float uCloudCover;
 uniform float uOpacity;
 uniform float uSunAltitude;
 uniform vec2 uSunScreenDir;
-uniform vec2 uWindVec;
+uniform vec2 uWindOffset;
+uniform float uWarpClock;
+uniform float uWindNorm;
 uniform vec2 uMouse;
 uniform float uFlash;
 uniform vec2 uFlashPos;
@@ -39,18 +41,26 @@ void main() {
 
   float aspect = uResolution.x / max(uResolution.y, 1.0);
   vec2 cuv = vUv * vec2(aspect, 1.0);
-  vec2 windOff = uWindVec * uTime;
 
-  // Low deck (fast) + high veil (slow), counter-parallaxed by the mouse.
-  float d1 = fbm(cuv * 2.4 + windOff * 2.0 + vec2(0.0, uTime * 0.002) + uMouse * 0.010);
-  float d2 = fbm(cuv * 5.2 - windOff * 0.8 + vec2(3.7, 1.3) - uMouse * 0.018);
+  // Domain warping: stronger wind morphs the field faster and shears it
+  // horizontally so clouds churn instead of sliding like a static image.
+  vec2 warp = vec2(
+    vnoise(cuv * 1.7 + vec2(uWarpClock * 0.31, uWarpClock * 0.19)),
+    vnoise(cuv * 1.7 + vec2(5.2, 1.3) - vec2(uWarpClock * 0.27, uWarpClock * 0.29)));
+  vec2 wuv = cuv + (warp - 0.5) * mix(0.5, 1.6, uWindNorm);
+  wuv.x *= mix(1.0, 0.82, uWindNorm);
+
+  // Low deck (fast, warped) + high veil (slow, ~0.35x), mouse-parallaxed.
+  // uWindOffset is CPU-integrated, so wind changes never jump the field.
+  float d1 = fbm(wuv * 2.4 + uWindOffset * 2.0 + vec2(0.0, uTime * 0.002) + uMouse * 0.010);
+  float d2 = fbm(cuv * 5.2 + uWindOffset * 0.7 + vec2(3.7, 1.3) - uMouse * 0.018);
   float dens = d1 * 0.70 + d2 * 0.45;
 
   float thr = mix(0.92, 0.30, uCloudCover);
   float cov = smoothstep(thr, thr + 0.42, dens);
 
   // Silver lining: density sampled toward the sun reveals lit edges.
-  float densSun = fbm((cuv + uSunScreenDir * 0.035) * 2.4 + windOff * 2.0
+  float densSun = fbm((wuv + uSunScreenDir * 0.035) * 2.4 + uWindOffset * 2.0
     + vec2(0.0, uTime * 0.002) + uMouse * 0.010);
   float lining = clamp((densSun - dens) * 7.0, 0.0, 1.0) * cov;
 
@@ -88,7 +98,9 @@ export function createCloudMaterial(shared: Record<string, IUniform>): ShaderMat
       uOpacity: shared.uOpacity,
       uSunAltitude: shared.uSunAltitude,
       uSunScreenDir: shared.uSunScreenDir,
-      uWindVec: shared.uWindVec,
+      uWindOffset: shared.uWindOffset,
+      uWarpClock: shared.uWarpClock,
+      uWindNorm: shared.uWindNorm,
       uMouse: shared.uMouse,
       uFlash: shared.uFlash,
       uFlashPos: shared.uFlashPos,

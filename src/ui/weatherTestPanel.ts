@@ -4,6 +4,7 @@ import { I18N, type Lang } from './i18n';
 export interface WeatherOverride {
   condition: WeatherCondition;
   intensity: WeatherIntensity;
+  windSpeedMs?: number;
 }
 
 export interface WeatherTestCallbacks {
@@ -21,6 +22,16 @@ const CONDITIONS: readonly WeatherCondition[] = [
 ];
 
 const INTENSITIES: readonly WeatherIntensity[] = ['light', 'moderate', 'heavy'];
+
+const WIND_PRESETS: ReadonlyArray<{
+  speed: number;
+  labelKey: 'windPresetCalm' | 'windPresetBreeze' | 'windPresetGale' | 'windPresetStorm';
+}> = [
+  { speed: 0.5, labelKey: 'windPresetCalm' },
+  { speed: 3, labelKey: 'windPresetBreeze' },
+  { speed: 9, labelKey: 'windPresetGale' },
+  { speed: 16, labelKey: 'windPresetStorm' },
+];
 
 export class WeatherTestPanel {
   private container: HTMLElement;
@@ -100,6 +111,20 @@ export class WeatherTestPanel {
       `;
     }).join('');
 
+    const windButtons = WIND_PRESETS.map((preset) => {
+      const isActive = this.override?.windSpeedMs === preset.speed;
+      return `
+        <button
+          type="button"
+          class="test-chip-btn"
+          data-wind-speed="${preset.speed}"
+          data-active="${isActive ? 'true' : 'false'}"
+        >
+          ${pack[preset.labelKey]}
+        </button>
+      `;
+    }).join('');
+
     // Intensity has no effect under clear skies, so the row dims out.
     const intensityDisabled = activeCondition === 'clear';
 
@@ -126,6 +151,12 @@ export class WeatherTestPanel {
         </div>
       </div>
 
+      <div class="test-intensity-row mt-3 pt-3">
+        <div class="grid grid-cols-4 gap-1.5">
+          ${windButtons}
+        </div>
+      </div>
+
       <div class="mt-2">
         <button
           type="button"
@@ -149,6 +180,7 @@ export class WeatherTestPanel {
         this.override = {
           condition: cond,
           intensity: this.override?.intensity ?? 'moderate',
+          windSpeedMs: this.override?.windSpeedMs,
         };
         this.callbacks.onChangeOverride(this.override);
         this.render();
@@ -159,7 +191,23 @@ export class WeatherTestPanel {
       btn.addEventListener('click', () => {
         const intensity = btn.dataset.testIntensity as WeatherIntensity;
         const cond = this.override?.condition ?? 'rain';
-        this.override = { condition: cond, intensity };
+        this.override = {
+          condition: cond,
+          intensity,
+          windSpeedMs: this.override?.windSpeedMs,
+        };
+        this.callbacks.onChangeOverride(this.override);
+        this.render();
+      });
+    });
+
+    this.container.querySelectorAll<HTMLButtonElement>('[data-wind-speed]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.override = {
+          condition: this.override?.condition ?? 'rain',
+          intensity: this.override?.intensity ?? 'moderate',
+          windSpeedMs: Number(btn.dataset.windSpeed),
+        };
         this.callbacks.onChangeOverride(this.override);
         this.render();
       });

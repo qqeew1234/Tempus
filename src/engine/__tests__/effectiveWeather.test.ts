@@ -53,6 +53,15 @@ describe('resolveEffectiveWeather', () => {
     expect(eff.windSpeedMs).toBe(12.5);
   });
 
+  it('uses the override wind preset when provided', () => {
+    const eff = resolveEffectiveWeather(liveWeather, {
+      condition: 'rain',
+      intensity: 'moderate',
+      windSpeedMs: 16,
+    });
+    expect(eff.windSpeedMs).toBe(16);
+  });
+
   it('derives precipitation from snow override', () => {
     const eff = resolveEffectiveWeather(null, { condition: 'snow', intensity: 'moderate' });
     expect(eff.snowfallCm).toBeCloseTo(1.8);

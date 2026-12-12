@@ -33,6 +33,10 @@ export interface I18nPack {
   lowlightAutoLabel: string;
   lowlightOnLabel: string;
   lowlightOffLabel: string;
+  windPresetCalm: string;
+  windPresetBreeze: string;
+  windPresetGale: string;
+  windPresetStorm: string;
   shareCopiedLabel: string;
   shareText: (phaseName: string, conditionLabel: string) => string;
   manualHideHintLabel: string;
@@ -74,6 +78,10 @@ export const I18N: Record<Lang, I18nPack> = {
     lowlightAutoLabel: '저조도: 자동 (시스템 연동)',
     lowlightOnLabel: '저조도: 켜짐',
     lowlightOffLabel: '저조도: 꺼짐',
+    windPresetCalm: '고요 0.5m/s',
+    windPresetBreeze: '산들 3m/s',
+    windPresetGale: '강풍 9m/s',
+    windPresetStorm: '폭풍 16m/s',
     shareCopiedLabel: '링크 복사됨',
     shareText: (phaseName, conditionLabel) =>
       `${phaseName} 하늘 · ${conditionLabel} 날씨 — 실시간 월페이퍼 TEMPUS`,
@@ -125,6 +133,10 @@ export const I18N: Record<Lang, I18nPack> = {
     lowlightAutoLabel: 'Low-light: Auto',
     lowlightOnLabel: 'Low-light: On',
     lowlightOffLabel: 'Low-light: Off',
+    windPresetCalm: 'Calm 0.5m/s',
+    windPresetBreeze: 'Breeze 3m/s',
+    windPresetGale: 'Gale 9m/s',
+    windPresetStorm: 'Storm 16m/s',
     shareCopiedLabel: 'Link copied',
     shareText: (phaseName, conditionLabel) =>
       `${phaseName} sky · ${conditionLabel} — realtime wallpaper by TEMPUS`,
