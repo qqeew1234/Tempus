@@ -18,6 +18,7 @@ import {
 import { resolveEffectiveWeather } from './engine/effectiveWeather';
 import { SkyCanvasEngine } from './engine/skyCanvas';
 import { GlobeModal } from './ui/globeModal';
+import { DynamicBrandLogo } from './ui/dynamicLogo';
 import { HudController } from './ui/hud';
 import { WeatherTestPanel, type WeatherOverride } from './ui/weatherTestPanel';
 import type { Lang } from './ui/i18n';
@@ -67,6 +68,7 @@ function bootstrap(): void {
 
   const canvasEngine = new SkyCanvasEngine(canvasEl);
   const hud = new HudController();
+  const brandLogo = new DynamicBrandLogo(document.getElementById('tempus-brand-logo'));
 
   // Smooth sky hour transition when switching cities on the Globe map
   let displayHourFloat = getLocalTimeParts(new Date(), state.location.timeZone).hourFloat;
@@ -308,6 +310,16 @@ function bootstrap(): void {
           snowfallCm: eff.snowfallCm,
         },
         isTestMode: state.weatherOverride !== null,
+      });
+
+      // Header logo + favicon follow the effective (incl. test-override)
+      // condition; the controller rebuilds only when its key changes.
+      brandLogo.update({
+        hours: timeParts.hour,
+        minutes: timeParts.minute,
+        condition: eff.condition,
+        sunAltitudeDeg: solarElev,
+        paletteStops: sky.hexStops,
       });
     }
 

@@ -94,6 +94,13 @@ body[data-sky-tone='light'] .hero-readable {
   display: none;
 }
 
+/* Dynamic 24h-ring brand mark fills its header slot (see ui/dynamicLogo) */
+#tempus-brand-logo svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 body[data-sky-tone='light'] .hub-logo-light {
   display: block;
 }
