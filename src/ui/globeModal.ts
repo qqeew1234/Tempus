@@ -163,7 +163,7 @@ export class GlobeModal {
     }).join('');
 
     this.container.innerHTML = `
-      <div class="globe-card w-full max-w-4xl rounded-3xl p-5 sm:p-7 flex flex-col gap-4">
+      <div class="globe-card w-full max-w-4xl p-5 sm:p-7 flex flex-col gap-4">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 class="text-base sm:text-lg font-semibold tracking-tight text-slate-50">
@@ -178,21 +178,23 @@ export class GlobeModal {
             <button
               type="button"
               id="globe-my-location-btn"
-              class="px-3 py-1.5 rounded-full text-xs font-medium bg-sky-400/15 hover:bg-sky-400/25 border border-sky-300/35 text-sky-100 transition-colors cursor-pointer"
+              class="obs-trigger-btn inline-flex flex-col items-center justify-center gap-1 px-1 py-1 text-xs font-medium cursor-pointer"
             >
-              ${pack.globeMyLocation}
+              <span>${pack.globeMyLocation}</span>
+              <span class="obs-trigger-indicator" aria-hidden="true"></span>
             </button>
             <button
               type="button"
               id="globe-close-btn"
-              class="px-2.5 py-1.5 rounded-full text-xs font-mono text-slate-300 hover:text-white bg-white/5 hover:bg-white/15 border border-white/10 transition-colors cursor-pointer"
+              class="obs-trigger-btn inline-flex flex-col items-center justify-center gap-1 px-1 py-1 text-xs font-mono cursor-pointer"
             >
-              ${pack.globeClose}
+              <span>${pack.globeClose}</span>
+              <span class="obs-trigger-indicator" aria-hidden="true"></span>
             </button>
           </div>
         </div>
 
-        <div class="relative w-full aspect-[2/1] rounded-2xl overflow-hidden bg-slate-950/60 border border-slate-200/10">
+        <div class="relative w-full aspect-[2/1] overflow-hidden bg-slate-950/60">
           ${WORLD_MAP_SVG}
           <div class="absolute inset-0">
             ${pinsHtml}

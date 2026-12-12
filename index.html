@@ -55,8 +55,8 @@
 
     <!-- Layer 4: Minimal Ambient HUD -->
     <div id="app-hud" class="relative z-10 min-h-screen w-full flex flex-col justify-between">
-      <!-- Top Glass Dock -->
-      <header class="ui-dock-top sticky top-0 z-30 w-full">
+      <!-- Top Bar (bezel-less: floats directly on the sky) -->
+      <header class="sticky top-0 z-30 w-full">
         <div
           class="w-full max-w-6xl mx-auto px-4 sm:px-7 py-3.5 flex items-center justify-between gap-3"
         >
@@ -102,10 +102,11 @@
             <button
               type="button"
               id="globe-trigger-btn"
-              class="dock-pill inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs sm:text-[13px] font-medium cursor-pointer min-w-0"
+              class="obs-trigger-btn inline-flex flex-col items-center justify-center gap-1 px-1 py-1 text-xs sm:text-[13px] font-medium cursor-pointer min-w-0"
               aria-expanded="false"
               aria-controls="globe-modal"
             >
+              <span class="inline-flex items-center gap-2 min-w-0">
               <svg
                 class="w-4 h-4 shrink-0 opacity-90"
                 viewBox="0 0 24 24"
@@ -133,6 +134,8 @@
                 <span class="pulse-bar"></span>
                 <span class="pulse-bar"></span>
               </span>
+              </span>
+              <span class="obs-trigger-indicator" aria-hidden="true"></span>
             </button>
 
             <!-- Language Toggle (한글 | EN) -->
@@ -176,7 +179,7 @@
               <span id="hud-solar-elev">태양 고도 +18° · 일출 06:47 · 일몰 18:22</span>
               <span
                 id="hud-test-badge"
-                class="hidden px-2 py-0.5 rounded-full text-[10px] font-semibold tracking-wider uppercase test-badge"
+                class="hidden text-[10px] font-semibold tracking-wider uppercase test-badge"
               >
                 TEST
               </span>
@@ -238,8 +241,8 @@
         </div>
       </main>
 
-      <!-- Bottom Glass Dock: Live 4-Stop HEX Swatches + Weather Test Tool Toggle -->
-      <footer class="ui-dock-bottom relative z-30 w-full">
+      <!-- Bottom Bar (bezel-less): Live 4-Stop HEX Swatches + Weather Test Tool Toggle -->
+      <footer class="relative z-30 w-full">
         <div
           class="w-full max-w-6xl mx-auto px-4 sm:px-7 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
         >
@@ -257,10 +260,11 @@
             <button
               type="button"
               id="weather-test-toggle"
-              class="dock-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer"
+              class="obs-trigger-btn inline-flex flex-col items-center justify-center gap-1 px-1 py-1 text-[11px] font-medium cursor-pointer"
               aria-expanded="false"
               aria-controls="weather-test-panel"
             >
+              <span class="inline-flex items-center gap-1.5">
               <svg
                 class="w-3.5 h-3.5 shrink-0"
                 viewBox="0 0 24 24"
@@ -277,6 +281,8 @@
                 <path d="M14 9.3a6.5 6.5 0 1 1-4 0"></path>
               </svg>
               <span id="weather-test-toggle-label">기상 테스트</span>
+              </span>
+              <span class="obs-trigger-indicator" aria-hidden="true"></span>
             </button>
           </div>
         </div>
@@ -286,7 +292,7 @@
     <!-- Collapsible Weather Effect Test Tool Panel (Weather Effects Only, No Sky Theme Picker) -->
     <div
       id="weather-test-panel"
-      class="weather-test-panel hidden fixed bottom-16 right-4 sm:right-7 z-40 w-[min(340px,calc(100vw-2rem))] rounded-2xl p-4"
+      class="weather-test-panel hidden fixed bottom-16 right-4 sm:right-7 z-40 w-[min(340px,calc(100vw-2rem))] p-4"
       role="region"
       aria-label="Weather Effect Test Tool"
     ></div>
@@ -302,7 +308,7 @@
 
     <noscript>
       <div
-        style="position: fixed; inset: auto 1rem 1rem 1rem; z-index: 60; padding: 0.9rem 1.1rem; border-radius: 0.9rem; background: rgba(8, 14, 28, 0.92); color: #f4f8ff; border: 1px solid rgba(186, 212, 244, 0.3); font-size: 0.875rem; line-height: 1.5; text-align: center;"
+        style="position: fixed; inset: auto 1rem 1rem 1rem; z-index: 60; padding: 0.9rem 1.1rem; border-radius: 0; background: rgba(8, 14, 28, 0.92); color: #f4f8ff; border: none; font-size: 0.875rem; line-height: 1.5; text-align: center;"
         role="alert"
       >
         Tempus는 실시간 하늘과 날씨를 보여주는 인터랙티브 경험입니다. JavaScript를 활성화해 주세요.<br />

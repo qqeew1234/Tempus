@@ -24,16 +24,12 @@ body {
   font-family: var(--font-mono);
 }
 
-/* Adaptive Ink & Glass Tokens based on live sky luminance */
+/* Adaptive Ink Tokens based on live sky luminance (bezel-less UI: no fill,
+   border or rounded chrome anywhere, state is shown by a text indicator) */
 body[data-sky-tone='dark'] {
   --ink-primary: rgba(244, 248, 255, 0.96);
   --ink-secondary: rgba(220, 232, 248, 0.84);
   --ink-muted: rgba(196, 212, 234, 0.72);
-  --dock-bg: rgba(8, 14, 28, 0.44);
-  --dock-border: rgba(186, 212, 244, 0.16);
-  --pill-bg: rgba(186, 212, 244, 0.12);
-  --pill-hover: rgba(186, 212, 244, 0.22);
-  --pill-border: rgba(186, 212, 244, 0.24);
   --panel-bg: rgba(10, 16, 30, 0.82);
   --accent-glow: #7dd3fc;
   color: var(--ink-primary);
@@ -43,11 +39,6 @@ body[data-sky-tone='light'] {
   --ink-primary: rgba(15, 23, 42, 0.92);
   --ink-secondary: rgba(30, 41, 59, 0.8);
   --ink-muted: rgba(51, 65, 85, 0.72);
-  --dock-bg: rgba(248, 251, 255, 0.36);
-  --dock-border: rgba(15, 23, 42, 0.12);
-  --pill-bg: rgba(15, 23, 42, 0.07);
-  --pill-hover: rgba(15, 23, 42, 0.14);
-  --pill-border: rgba(15, 23, 42, 0.16);
   --panel-bg: rgba(248, 251, 255, 0.88);
   --accent-glow: #0284c7;
   color: var(--ink-primary);
@@ -73,20 +64,11 @@ body[data-sky-tone='light'] .hero-readable {
   text-shadow: 0 1px 14px rgba(255, 255, 255, 0.45);
 }
 
-.ui-dock-top {
-  background: var(--dock-bg);
-  border-bottom: 1px solid var(--dock-border);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  transition: background-color 0.4s ease, border-color 0.4s ease;
-}
-
 /* yunyun.page Hub Brand (dual logo in header) */
 .hub-brand-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
   line-height: 0;
   opacity: 0.78;
   transition: opacity 0.18s ease;
@@ -106,7 +88,6 @@ body[data-sky-tone='light'] .hero-readable {
   display: block;
   width: 22px;
   height: 22px;
-  border-radius: 6px;
 }
 
 .hub-logo-light {
@@ -129,38 +110,12 @@ body[data-sky-tone='light'] .hub-logo-dark {
   user-select: none;
 }
 
-.ui-dock-bottom {
-  background: var(--dock-bg);
-  border-top: 1px solid var(--dock-border);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  transition: background-color 0.4s ease, border-color 0.4s ease;
-}
-
-.dock-pill {
-  background: var(--pill-bg);
-  border: 1px solid var(--pill-border);
-  color: var(--ink-primary);
-  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
-}
-
-.dock-pill:hover {
-  background: var(--pill-hover);
-}
-
-.dock-pill:active {
-  transform: scale(0.97);
-}
-
+/* Bezel-less text badge: amber label only, no pill chrome */
 .test-badge {
-  background: rgba(251, 191, 36, 0.2);
-  border: 1px solid rgba(251, 191, 36, 0.55);
   color: #fde68a;
 }
 
 body[data-sky-tone='light'] .test-badge {
-  background: rgba(217, 119, 6, 0.16);
-  border: 1px solid rgba(217, 119, 6, 0.45);
   color: #92400e;
 }
 
@@ -191,16 +146,21 @@ body[data-sky-tone='light'] .test-badge {
   transform: scale(0.985);
 }
 
-/* Language & Nav Underline Trigger (yunyun.page style) */
+/* Bezel-less indicator trigger (yunyun.page style, used by every control):
+   transparent, borderless, square; hover/active/expanded lights the label
+   and expands the small indicator bar beneath it */
 .obs-trigger-btn {
   color: var(--ink-muted);
   background: transparent;
   border: none;
+  border-radius: 0;
   transition: color 0.18s ease, transform 0.14s ease;
 }
 
 .obs-trigger-btn:hover,
-.obs-trigger-btn[data-active='true'] {
+.obs-trigger-btn:focus-visible,
+.obs-trigger-btn[data-active='true'],
+.obs-trigger-btn[aria-expanded='true'] {
   color: var(--ink-primary);
 }
 
@@ -215,7 +175,11 @@ body[data-sky-tone='light'] .test-badge {
 }
 
 .obs-trigger-btn:hover .obs-trigger-indicator,
-.obs-trigger-btn[data-active='true'] .obs-trigger-indicator {
+.obs-trigger-btn:focus-visible .obs-trigger-indicator,
+.obs-trigger-btn[data-active='true'] .obs-trigger-indicator,
+.obs-trigger-btn[aria-expanded='true'] .obs-trigger-indicator,
+.test-chip-btn:hover .obs-trigger-indicator,
+.test-chip-btn[data-active='true'] .obs-trigger-indicator {
   opacity: 1;
   transform: scaleX(1);
 }
@@ -271,12 +235,13 @@ body[data-sky-tone='light'] .test-badge {
   }
 }
 
-/* 10-Step Sky Phase Ticks (sky_hours motif) */
+/* 10-Step Sky Phase Ticks (sky_hours motif): flat bezel-less bars */
 .phase-tick {
   height: 5px;
   width: 10px;
-  border-radius: 2px;
-  border: 1px solid var(--ink-muted);
+  border-radius: 0;
+  border: none;
+  background: var(--ink-muted);
   opacity: 0.48;
   transition: width 0.3s ease, background-color 0.3s ease, opacity 0.3s ease;
 }
@@ -284,59 +249,65 @@ body[data-sky-tone='light'] .test-badge {
 .phase-tick[data-active='true'] {
   width: 24px;
   background: var(--ink-primary);
-  border-color: var(--ink-primary);
   opacity: 1;
 }
 
-/* Live 4-Stop Swatch Chip */
+/* Live 4-Stop Swatch readout: flat dot + hex text, no chip chrome */
 .swatch-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 8px 2px 4px;
-  border-radius: 999px;
-  background: var(--pill-bg);
-  border: 1px solid var(--dock-border);
+  padding: 2px 4px 2px 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
 }
 
 .swatch-dot {
   width: 12px;
   height: 12px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  border: none;
   flex-shrink: 0;
 }
 
-/* Weather Test Panel */
+/* Weather Test Panel: flat sheet, square corners, no frame or shadow */
 .weather-test-panel {
   background: var(--panel-bg);
-  border: 1px solid var(--pill-border);
+  border: none;
+  border-radius: 0;
   backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
-  box-shadow: 0 18px 46px rgba(3, 8, 20, 0.42);
+  box-shadow: none;
 }
 
+/* Bezel-less indicator chip: label + indicator bar (see .obs-trigger-btn) */
 .test-chip-btn {
-  padding: 6px 10px;
-  border-radius: 10px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 0;
   font-size: 11.5px;
   font-weight: 500;
-  border: 1px solid var(--dock-border);
-  background: var(--pill-bg);
-  color: var(--ink-secondary);
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: color 0.16s ease;
 }
 
-.test-chip-btn:hover {
-  background: var(--pill-hover);
+.test-chip-btn:hover,
+.test-chip-btn:focus-visible {
+  background: transparent;
   color: var(--ink-primary);
 }
 
 .test-chip-btn[data-active='true'] {
-  background: var(--accent-glow);
-  border-color: transparent;
-  color: #04101f;
+  background: transparent;
+  color: var(--ink-primary);
   font-weight: 600;
 }
 
@@ -349,9 +320,25 @@ body[data-sky-tone='light'] .test-badge {
 
 .globe-card {
   background: rgba(10, 16, 30, 0.86);
-  border: 1px solid rgba(186, 212, 244, 0.22);
+  border: none;
+  border-radius: 0;
   color: rgba(244, 248, 255, 0.96);
-  box-shadow: 0 28px 68px rgba(2, 6, 16, 0.65);
+  box-shadow: none;
+}
+
+/* Bezel-less triggers on the always-dark globe card keep slate tones
+   instead of the sky-adaptive ink tokens */
+.globe-card .obs-trigger-btn {
+  color: rgba(203, 213, 225, 0.78);
+}
+
+.globe-card .obs-trigger-btn:hover,
+.globe-card .obs-trigger-btn:focus-visible {
+  color: #ffffff;
+}
+
+.globe-card .obs-trigger-indicator {
+  background: #7dd3fc;
 }
 
 .city-pin-btn {
@@ -407,22 +394,26 @@ body[data-sky-tone='light'] .test-badge {
   box-shadow: 0 0 14px rgba(252, 211, 77, 0.9);
 }
 
+/* Bezel-less pin label: bare text with a shadow for legibility over the map */
 .city-pin-label {
   position: absolute;
   left: 50%;
   bottom: calc(100% + 7px);
   transform: translateX(-50%);
   white-space: nowrap;
-  padding: 3px 8px;
-  border-radius: 999px;
+  padding: 0;
+  border-radius: 0;
   font-size: 11px;
   font-weight: 500;
-  background: rgba(8, 14, 28, 0.92);
-  border: 1px solid rgba(186, 212, 244, 0.26);
+  background: transparent;
+  border: none;
   color: #f1f5f9;
+  text-shadow:
+    0 1px 6px rgba(2, 6, 16, 0.9),
+    0 0 2px rgba(2, 6, 16, 0.7);
   pointer-events: none;
   opacity: 0.86;
-  transition: opacity 0.16s ease, transform 0.16s ease;
+  transition: opacity 0.16s ease, transform 0.16s ease, color 0.16s ease;
 }
 
 .city-pin-btn[data-label-pos='bottom'] .city-pin-label {
@@ -449,7 +440,7 @@ body[data-sky-tone='light'] .test-badge {
 .city-pin-btn:focus-visible .city-pin-label,
 .city-pin-btn[data-selected='true'] .city-pin-label {
   opacity: 1;
-  border-color: rgba(125, 211, 252, 0.65);
+  color: #7dd3fc;
 }
 
 @keyframes pin-sonar {
@@ -474,9 +465,6 @@ body[data-sky-tone='light'] .test-badge {
   }
 
   .mouse-light,
-  .ui-dock-top,
-  .ui-dock-bottom,
-  .dock-pill,
   .obs-trigger-btn,
   .hub-brand-link,
   .obs-trigger-indicator,

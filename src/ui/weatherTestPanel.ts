@@ -75,7 +75,8 @@ export class WeatherTestPanel {
           data-test-cond="${cond}"
           data-active="${isActive ? 'true' : 'false'}"
         >
-          ${pack.conditions[cond]}
+          <span>${pack.conditions[cond]}</span>
+          <span class="obs-trigger-indicator" aria-hidden="true"></span>
         </button>
       `;
     }).join('');
@@ -89,7 +90,8 @@ export class WeatherTestPanel {
           data-test-intensity="${lvl}"
           data-active="${isActive ? 'true' : 'false'}"
         >
-          ${pack.intensities[lvl]}
+          <span>${pack.intensities[lvl]}</span>
+          <span class="obs-trigger-indicator" aria-hidden="true"></span>
         </button>
       `;
     }).join('');
@@ -106,7 +108,8 @@ export class WeatherTestPanel {
           class="test-chip-btn shrink-0"
           data-active="${this.override === null ? 'true' : 'false'}"
         >
-          ${pack.testLiveBtn}
+          <span>${pack.testLiveBtn}</span>
+          <span class="obs-trigger-indicator" aria-hidden="true"></span>
         </button>
       </div>
 
@@ -127,7 +130,8 @@ export class WeatherTestPanel {
           id="weather-test-strike-btn"
           class="test-chip-btn w-full text-center"
         >
-          ⚡ ${pack.testStrikeBtn}
+          <span>⚡ ${pack.testStrikeBtn}</span>
+          <span class="obs-trigger-indicator" aria-hidden="true"></span>
         </button>
       </div>
     `;

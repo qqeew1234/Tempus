@@ -30,18 +30,40 @@
         margin: 0.75rem 0 1.75rem;
         line-height: 1.6;
       }
+      /* Bezel-less indicator link: bare label + small bar beneath */
       a {
         display: inline-block;
-        padding: 0.65rem 1.4rem;
-        border-radius: 999px;
-        background: rgba(186, 212, 244, 0.14);
-        border: 1px solid rgba(186, 212, 244, 0.32);
-        color: #f4f8ff;
+        padding: 0.65rem 0.25rem;
+        background: transparent;
+        border: none;
+        border-radius: 0;
+        color: rgba(196, 212, 234, 0.72);
         text-decoration: none;
         font-weight: 600;
+        transition: color 0.18s ease;
       }
-      a:hover {
-        background: rgba(186, 212, 244, 0.26);
+      a::after {
+        content: '';
+        display: block;
+        width: 14px;
+        height: 1.5px;
+        border-radius: 999px;
+        background: #7dd3fc;
+        margin: 6px auto 0;
+        opacity: 0;
+        transform: scaleX(0.35);
+        transition:
+          opacity 0.2s ease,
+          transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      a:hover,
+      a:focus-visible {
+        color: #f4f8ff;
+      }
+      a:hover::after,
+      a:focus-visible::after {
+        opacity: 1;
+        transform: scaleX(1);
       }
     </style>
   </head>
