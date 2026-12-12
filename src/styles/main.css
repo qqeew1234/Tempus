@@ -341,6 +341,17 @@ body[data-sky-tone='light'] .test-badge {
   display: none;
 }
 
+/* Auto-hide toggle: bright on a soft fill when enabled, dim when off */
+#autohide-toggle-btn {
+  color: rgba(248, 250, 252, 0.45);
+  background: transparent;
+}
+
+#autohide-toggle-btn[data-active='true'] {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.12);
+}
+
 /* Share button: brief check icon + copied label above the button */
 #share-btn .icon-check {
   display: none;

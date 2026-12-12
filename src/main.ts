@@ -30,6 +30,7 @@ import { WeatherTestPanel, type WeatherOverride } from './ui/weatherTestPanel';
 import { I18N, type Lang } from './ui/i18n';
 
 const STORAGE_LANG_KEY = 'tempus_lang_v1';
+const STORAGE_AUTOHIDE_KEY = 'tempus_autohide_v1';
 const WEATHER_REFRESH_MS = 10 * 60 * 1000;
 
 interface AppState {
@@ -39,6 +40,14 @@ interface AppState {
   weatherFailed: boolean;
   weatherOverride: WeatherOverride | null;
   keyframes: SkyKeyframe[];
+}
+
+function getInitialAutoHideEnabled(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_AUTOHIDE_KEY) !== 'false';
+  } catch {
+    return true;
+  }
 }
 
 function getInitialLang(): Lang {
@@ -64,6 +73,8 @@ function bootstrap(): void {
   const manualHintLabelEl = document.getElementById('manual-hide-hint-label');
   const shareBtn = document.getElementById('share-btn');
   const shareCopiedLabelEl = document.getElementById('share-copied-label');
+  const autohideToggleBtn = document.getElementById('autohide-toggle-btn');
+  let autoHideEnabled = getInitialAutoHideEnabled();
 
   if (!canvasEl || !globeModalEl || !globeTriggerBtn || !testPanelEl || !testToggleBtn) {
     return;
@@ -215,6 +226,11 @@ function bootstrap(): void {
     fullscreenToggleBtn?.setAttribute('title', pack.fullscreenToggleLabel);
     shareBtn?.setAttribute('aria-label', pack.shareLabel);
     shareBtn?.setAttribute('title', pack.shareLabel);
+    if (autohideToggleBtn) {
+      const autoLabel = autoHideEnabled ? pack.autohideOnLabel : pack.autohideOffLabel;
+      autohideToggleBtn.setAttribute('aria-label', autoLabel);
+      autohideToggleBtn.setAttribute('title', autoLabel);
+    }
     if (shareCopiedLabelEl) shareCopiedLabelEl.textContent = pack.shareCopiedLabel;
     if (manualHintLabelEl) manualHintLabelEl.textContent = pack.manualHideHintLabel;
   };
@@ -266,8 +282,8 @@ function bootstrap(): void {
 
   const scheduleIdle = () => {
     window.clearTimeout(idleTimer);
-    // Suspended while manually hidden, hovering chrome, or panel is open.
-    if (manualHidden || overChrome || panelIsOpen()) return;
+    // Suspended while disabled, manually hidden, hovering chrome, or panel open.
+    if (!autoHideEnabled || manualHidden || overChrome || panelIsOpen()) return;
     idleTimer = window.setTimeout(() => {
       idleHidden = true;
       document.body.dataset.idleHidden = 'true';
@@ -349,6 +365,39 @@ function bootstrap(): void {
   chromeCleanups.push(() =>
     document.removeEventListener('fullscreenchange', onFullscreenChange),
   );
+
+  // Auto-hide preference: persisted, and the 5s idle timer only runs
+  // while enabled (turning it off cancels the timer and un-hides chrome).
+  const applyAutoHideState = () => {
+    if (!autohideToggleBtn) return;
+    autohideToggleBtn.dataset.active = String(autoHideEnabled);
+    autohideToggleBtn.setAttribute('aria-pressed', String(autoHideEnabled));
+    const pack = I18N[state.lang];
+    const label = autoHideEnabled ? pack.autohideOnLabel : pack.autohideOffLabel;
+    autohideToggleBtn.setAttribute('aria-label', label);
+    autohideToggleBtn.setAttribute('title', label);
+  };
+  const onAutoHideToggle = () => {
+    autoHideEnabled = !autoHideEnabled;
+    try {
+      localStorage.setItem(STORAGE_AUTOHIDE_KEY, String(autoHideEnabled));
+    } catch {
+      // Ignore storage errors; the in-memory state still applies.
+    }
+    applyAutoHideState();
+    if (!autoHideEnabled) {
+      window.clearTimeout(idleTimer);
+      idleHidden = false;
+      document.body.dataset.idleHidden = 'false';
+    } else {
+      scheduleIdle();
+    }
+  };
+  autohideToggleBtn?.addEventListener('click', onAutoHideToggle);
+  chromeCleanups.push(() =>
+    autohideToggleBtn?.removeEventListener('click', onAutoHideToggle),
+  );
+  applyAutoHideState();
 
   // Share: OS share sheet on touch devices with Web Share API, otherwise
   // copy the site URL with a brief check + label feedback on the button.

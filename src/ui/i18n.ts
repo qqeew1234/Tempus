@@ -27,6 +27,8 @@ export interface I18nPack {
   zenToggleLabel: string;
   fullscreenToggleLabel: string;
   shareLabel: string;
+  autohideOnLabel: string;
+  autohideOffLabel: string;
   shareCopiedLabel: string;
   shareText: (phaseName: string, conditionLabel: string) => string;
   manualHideHintLabel: string;
@@ -62,6 +64,8 @@ export const I18N: Record<Lang, I18nPack> = {
     zenToggleLabel: 'UI 숨기기',
     fullscreenToggleLabel: '전체화면',
     shareLabel: '공유하기',
+    autohideOnLabel: '자동 숨김 켜짐',
+    autohideOffLabel: '자동 숨김 꺼짐',
     shareCopiedLabel: '링크 복사됨',
     shareText: (phaseName, conditionLabel) =>
       `${phaseName} 하늘 · ${conditionLabel} 날씨 — 실시간 월페이퍼 TEMPUS`,
@@ -107,6 +111,8 @@ export const I18N: Record<Lang, I18nPack> = {
     zenToggleLabel: 'Hide UI',
     fullscreenToggleLabel: 'Fullscreen',
     shareLabel: 'Share',
+    autohideOnLabel: 'Auto-hide: On',
+    autohideOffLabel: 'Auto-hide: Off',
     shareCopiedLabel: 'Link copied',
     shareText: (phaseName, conditionLabel) =>
       `${phaseName} sky · ${conditionLabel} — realtime wallpaper by TEMPUS`,
