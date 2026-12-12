@@ -80,7 +80,14 @@ export class HudController {
         : cityName || countryName;
 
     this.setText('hud-location-name', fullLocation);
-    this.setText('weather-test-toggle-label', pack.testToggleLabel);
+    this.setText(
+      'weather-test-toggle-label',
+      input.isTestMode ? pack.testActiveLabel : pack.testToggleLabel,
+    );
+    const weatherToggle = this.el('weather-test-toggle');
+    if (weatherToggle) {
+      weatherToggle.dataset.active = String(input.isTestMode);
+    }
 
     const pulseEl = this.el('live-pulse-bars');
     if (pulseEl) {
@@ -183,12 +190,10 @@ export class HudController {
       }
     }
 
-    // 6. Sync Status
+    // 6. Sync Status (test mode is shown on the weather button itself)
     const syncLabel = this.el('hud-sync-label');
     if (syncLabel) {
-      if (input.isTestMode) {
-        syncLabel.textContent = pack.testModeLabel;
-      } else if (input.engineLoading) {
+      if (input.engineLoading) {
         syncLabel.textContent = pack.engineLoadingLabel;
       } else if (input.weather) {
         const t = input.weather.fetchedAt;

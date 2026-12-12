@@ -397,9 +397,47 @@ body[data-sky-tone='light'] .test-badge {
   display: none;
 }
 
-/* Auto-hide toggle: bright on a soft fill when enabled, dim when off */
+/* Group dividers in the footer control bar */
+.control-divider {
+  width: 1px;
+  height: 14px;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+body[data-sky-tone='light'] .control-divider {
+  background: rgba(15, 23, 42, 0.16);
+}
+
+/* Unified state badges/dots for toggle buttons */
+.control-state-dot {
+  display: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--accent-glow);
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.control-state-badge {
+  display: none;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: rgba(248, 250, 252, 0.9);
+  color: #0f172a;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+/* Auto-hide toggle: bright on a soft fill + 5s badge when on, faded when off */
 #autohide-toggle-btn {
-  color: rgba(248, 250, 252, 0.45);
+  color: var(--ink-muted);
   background: transparent;
 }
 
@@ -408,9 +446,17 @@ body[data-sky-tone='light'] .test-badge {
   background: rgba(255, 255, 255, 0.12);
 }
 
-/* Low-light mode: tri-state button (auto badge / on bright / off dim) */
+#autohide-toggle-btn[data-active='true'] .autohide-badge {
+  display: block;
+}
+
+#autohide-toggle-btn[data-active='false'] {
+  opacity: 0.45;
+}
+
+/* Low-light mode: tri-state button (auto badge / on dot+fill / off faded) */
 #lowlight-toggle-btn {
-  color: rgba(248, 250, 252, 0.45);
+  color: var(--ink-muted);
   background: transparent;
 }
 
@@ -424,16 +470,20 @@ html[data-low-light='true'] #lowlight-toggle-btn[data-mode='auto'] {
   background: rgba(255, 255, 255, 0.12);
 }
 
+#lowlight-toggle-btn[data-mode='off'] {
+  opacity: 0.45;
+}
+
 .lowlight-auto-badge {
   display: none;
   position: absolute;
-  right: 1px;
-  bottom: 1px;
+  right: 0;
+  bottom: 0;
   padding: 1px 3px;
   border-radius: 4px;
-  background: var(--accent-glow);
-  color: #04101f;
-  font-size: 8px;
+  background: rgba(248, 250, 252, 0.9);
+  color: #0f172a;
+  font-size: 9px;
   font-weight: 700;
   line-height: 1.2;
   pointer-events: none;
@@ -441,6 +491,28 @@ html[data-low-light='true'] #lowlight-toggle-btn[data-mode='auto'] {
 
 #lowlight-toggle-btn[data-mode='auto'] .lowlight-auto-badge {
   display: block;
+}
+
+#lowlight-toggle-btn[data-mode='on'] .lowlight-on-dot {
+  display: block;
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+}
+
+/* Weather test trigger: dot + active label while a test override runs */
+#weather-test-toggle[data-active='true'] {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+}
+
+#weather-test-toggle[data-active='true'] .weather-test-dot {
+  display: inline-block;
+}
+
+/* Fullscreen active gets the same soft fill as other on-states */
+#fullscreen-toggle-btn[data-active='true'] {
+  background: rgba(255, 255, 255, 0.12);
 }
 
 /* Dim layer over the sky only (below the HUD), stronger by day. */

@@ -16,8 +16,8 @@ export interface I18nPack {
   rainLabel: string;
   snowLabel: string;
   syncLive: (timeStr: string) => string;
-  testModeLabel: string;
   testToggleLabel: string;
+  testActiveLabel: string;
   testPanelTitle: string;
   testLiveBtn: string;
   testStrikeBtn: string;
@@ -61,8 +61,8 @@ export const I18N: Record<Lang, I18nPack> = {
     rainLabel: '강우',
     snowLabel: '강설',
     syncLive: (t) => `실시간 · ${t} 동기화`,
-    testModeLabel: '기상 테스트 모드',
     testToggleLabel: '기상 테스트',
+    testActiveLabel: '테스트 중',
     testPanelTitle: '기상 효과 테스트 도구',
     testLiveBtn: '실시간 복귀',
     testStrikeBtn: '번개 발생',
@@ -116,8 +116,8 @@ export const I18N: Record<Lang, I18nPack> = {
     rainLabel: 'Rain',
     snowLabel: 'Snow',
     syncLive: (t) => `LIVE · Synced ${t}`,
-    testModeLabel: 'Weather Test Mode',
     testToggleLabel: 'Weather Lab',
+    testActiveLabel: 'Testing',
     testPanelTitle: 'Weather Effect Test Tool',
     testLiveBtn: 'Back to Live',
     testStrikeBtn: 'Strike Bolt',
