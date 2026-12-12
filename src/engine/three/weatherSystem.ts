@@ -37,6 +37,7 @@ attribute float aScale;
 attribute float aSpeed;
 varying float vAlpha;
 varying float vSlant;
+varying float vHalfW;
 
 void main() {
   vec3 p = position;
@@ -45,7 +46,10 @@ void main() {
   p.x = mod(p.x + 36.0, 72.0) - 36.0;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   float dist = max(-mv.z, 1.0);
-  gl_PointSize = clamp((30.0 * aScale) * (12.0 / dist) * uPixelRatio, 5.0 * uPixelRatio, 46.0 * uPixelRatio);
+  gl_PointSize = clamp((22.0 * aScale) * (12.0 / dist) * uPixelRatio, 5.0 * uPixelRatio, 34.0 * uPixelRatio);
+  // Half-width of the streak in point-coord units (~0.75 device px), so the
+  // rendered line stays ~1.5px thick at any point size / DPI.
+  vHalfW = clamp((0.75 * uPixelRatio) / max(gl_PointSize, 1.0), 0.01, 0.45);
   vAlpha = smoothstep(2.5, 6.0, dist) * (1.0 - smoothstep(26.0, 34.0, dist) * 0.6);
   vSlant = uWindSlant;
   gl_Position = projectionMatrix * mv;
@@ -56,12 +60,15 @@ const RAIN_FRAGMENT = /* glsl */ `
 uniform float uAlpha;
 varying float vAlpha;
 varying float vSlant;
+varying float vHalfW;
 
 void main() {
   vec2 pc = gl_PointCoord;
-  float d = abs((pc.x - 0.5) + (pc.y - 0.5) * vSlant * 0.9);
-  float a = (1.0 - smoothstep(0.03, 0.20, d)) * (1.0 - smoothstep(0.30, 0.5, abs(pc.y - 0.5)));
-  a *= vAlpha * uAlpha * 0.5;
+  float slant = vSlant * 0.9;
+  float d = abs((pc.x - 0.5) + (pc.y - 0.5) * slant) / sqrt(1.0 + slant * slant);
+  float column = 1.0 - smoothstep(vHalfW * 0.35, vHalfW, d);
+  float yFade = pow(max(sin(3.14159 * pc.y), 0.0), 1.5);
+  float a = column * yFade * vAlpha * uAlpha * 0.32;
   if (a < 0.003) discard;
   gl_FragColor = vec4(vec3(0.72, 0.82, 0.98), a);
   #include <tonemapping_fragment>
@@ -88,7 +95,8 @@ void main() {
   float dist = max(-mv.z, 1.0);
   gl_PointSize = clamp((16.0 * aScale) * (10.0 / dist) * uPixelRatio, 1.5 * uPixelRatio, 54.0 * uPixelRatio);
   vNear = 1.0 - smoothstep(6.0, 16.0, dist);
-  vAlpha = mix(0.95, 0.42, vNear) * (1.0 - smoothstep(28.0, 36.0, dist) * 0.5);
+  // Far flakes read as small soft dots; near flakes bloom into faint bokeh.
+  vAlpha = mix(0.62, 0.34, vNear) * (1.0 - smoothstep(28.0, 36.0, dist) * 0.5);
   gl_Position = projectionMatrix * mv;
 }
 `;
@@ -99,9 +107,12 @@ varying float vAlpha;
 varying float vNear;
 
 void main() {
+  // 1:1 circular bokeh mask: far flakes are small crisp dots, near flakes
+  // melt out to the sprite edge with no hard rim.
   float d = length(gl_PointCoord - 0.5);
-  float edge = mix(0.16, 0.44, vNear);
-  float a = (1.0 - smoothstep(edge - 0.14, edge, d)) * vAlpha * uAlpha;
+  float inner = mix(0.06, 0.22, vNear);
+  float outer = mix(0.30, 0.50, vNear);
+  float a = (1.0 - smoothstep(inner, outer, d)) * vAlpha * uAlpha;
   if (a < 0.003) discard;
   gl_FragColor = vec4(vec3(0.96, 0.98, 1.0), a);
   #include <tonemapping_fragment>

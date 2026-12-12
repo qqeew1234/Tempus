@@ -123,29 +123,42 @@ void main() {
     }
   }
 
-  // Occasional meteor on clear nights.
+  // Occasional meteor on clear nights: ~0.55s streak every ~12s, with
+  // aspect-corrected distance, a pow(t,3) tapered tail and a soft round
+  // core glow only at the head. Widths are in height-relative units, so
+  // the core stays ~1.5px at 1080p regardless of aspect ratio.
+  float aspect = uResolution.x / max(uResolution.y, 1.0);
   if (starF > 0.01 && uCloudCover < 0.4) {
-    float cycleIdx = floor(uTime * 0.045 + 0.37);
-    float cyc = fract(uTime * 0.045 + 0.37);
-    if (cyc < 0.10) {
-      float mt = cyc / 0.10;
-      vec2 start = vec2(
-        0.15 + 0.65 * fract(cycleIdx * 12.34),
-        0.72 + 0.20 * fract(cycleIdx * 7.71));
-      vec2 vel = normalize(vec2(0.85, -0.38));
-      vec2 segEnd = start + vel * (mt * 0.45);
-      vec2 segStart = segEnd - vel * 0.16;
-      vec2 pa = vUv - segStart;
-      vec2 ba = vel * 0.16;
-      float hh = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-      float dist = length(pa - ba * hh);
-      float meteor = (1.0 - smoothstep(0.0, 0.006, dist)) * (1.0 - mt) * smoothstep(0.0, 0.15, mt);
-      col += vec3(0.85, 0.90, 1.0) * meteor * starF * 1.8;
+    float cycleIdx = floor(uTime * 0.08333 + 0.37);
+    float cyc = fract(uTime * 0.08333 + 0.37);
+    float lifeFrac = 0.55 * 0.08333;
+    if (cyc < lifeFrac) {
+      float mt = cyc / lifeFrac;
+      float h1 = fract(cycleIdx * 12.34);
+      float h2 = fract(cycleIdx * 7.71 + 3.1);
+      float h3 = fract(cycleIdx * 5.37 + 1.7);
+      vec2 start = vec2(0.14 + 0.58 * h1, 0.70 + 0.22 * h2);
+      float dirX = h3 > 0.5 ? 0.82 : -0.82;
+      vec2 vel = normalize(vec2(dirX, -0.38));
+      vec2 head = start + vel * (mt * 0.42);
+      vec2 tail = head - vel * 0.15;
+      vec2 asp = vec2(aspect, 1.0);
+      vec2 rel = (vUv - tail) * asp;
+      vec2 seg = vel * 0.15 * asp;
+      float hh = clamp(dot(rel, seg) / max(dot(seg, seg), 1e-6), 0.0, 1.0);
+      float dist = length(rel - seg * hh);
+      float taper = pow(hh, 3.0);
+      float halfW = 0.00085 * taper + 0.00008;
+      float streak = (1.0 - smoothstep(0.0, halfW, dist)) * taper;
+      float headDist = length((vUv - head) * asp);
+      float core = exp(-headDist * headDist / (0.0022 * 0.0022));
+      float env = sin(3.14159 * mt);
+      float meteor = (streak * 0.85 + core * 1.6) * env;
+      col += vec3(0.82, 0.88, 1.0) * meteor * starF * 1.6;
     }
   }
 
   // Sheet lightning: localised glow at the strike origin + ambient lift.
-  float aspect = uResolution.x / max(uResolution.y, 1.0);
   vec2 fuv = (vUv - uFlashPos) * vec2(aspect, 1.0);
   float sheet = exp(-dot(fuv, fuv) * 14.0) * 1.6 + 0.28;
   col += vec3(0.62, 0.70, 1.0) * uFlash * sheet;
