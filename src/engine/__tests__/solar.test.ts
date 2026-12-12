@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   formatHourToHM,
   getCelestialProgress,
+  estimateSunAltitudeDeg,
   getLocalTimeParts,
+  getMoonPhase,
+  getSolarAzimuthDeg,
   getSolarElevationDeg,
 } from '../solar';
 
@@ -37,6 +40,36 @@ describe('solar utilities', () => {
     const midnightKst = new Date('2026-06-21T15:00:00Z'); // 00:00 KST next day
     expect(getSolarElevationDeg(noonKst, 37.5665, 126.978)).toBeGreaterThan(40);
     expect(getSolarElevationDeg(midnightKst, 37.5665, 126.978)).toBeLessThan(0);
+  });
+
+  it('computes solar azimuth sweeping east -> south -> west (Seoul)', () => {
+    const morning = new Date('2026-06-21T00:00:00Z'); // 09:00 KST
+    const noon = new Date('2026-06-21T03:00:00Z'); // 12:00 KST
+    const evening = new Date('2026-06-21T06:00:00Z'); // 15:00 KST
+    const azMorning = getSolarAzimuthDeg(morning, 37.5665, 126.978);
+    const azNoon = getSolarAzimuthDeg(noon, 37.5665, 126.978);
+    const azEvening = getSolarAzimuthDeg(evening, 37.5665, 126.978);
+    expect(azNoon).toBeGreaterThan(150);
+    expect(azNoon).toBeLessThan(210);
+    expect(azMorning).toBeLessThan(azNoon);
+    expect(azEvening).toBeGreaterThan(azNoon);
+    for (const az of [azMorning, azNoon, azEvening]) {
+      expect(az).toBeGreaterThanOrEqual(0);
+      expect(az).toBeLessThan(360);
+    }
+  });
+
+  it('computes lunar phase (new ~0, full ~0.5)', () => {
+    const newMoon = getMoonPhase(new Date('2026-02-17T12:00:00Z'));
+    expect(Math.min(newMoon, 1 - newMoon)).toBeLessThan(0.04);
+    const fullMoon = getMoonPhase(new Date('2026-01-03T10:00:00Z'));
+    expect(Math.abs(fullMoon - 0.5)).toBeLessThan(0.04);
+  });
+
+  it('estimates preview sun altitude from the display hour', () => {
+    expect(estimateSunAltitudeDeg(6.78, 6.78, 18.37)).toBeCloseTo(0, 1);
+    expect(estimateSunAltitudeDeg(12.5, 6.78, 18.37)).toBeGreaterThan(55);
+    expect(estimateSunAltitudeDeg(0, 6.78, 18.37)).toBeLessThan(-25);
   });
 
   it('tracks sun/moon progress within [0, 1] across the whole day', () => {

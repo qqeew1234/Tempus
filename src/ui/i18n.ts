@@ -28,6 +28,7 @@ export interface I18nPack {
   fullscreenToggleLabel: string;
   zenRestoreLabel: string;
   copiedLabel: string;
+  engineLoadingLabel: string;
   conditions: Record<WeatherCondition, string>;
   intensities: Record<WeatherIntensity, string>;
 }
@@ -59,6 +60,7 @@ export const I18N: Record<Lang, I18nPack> = {
     fullscreenToggleLabel: '전체화면',
     zenRestoreLabel: 'UI 다시 표시 (H)',
     copiedLabel: '복사됨',
+    engineLoadingLabel: '동기화 중',
     conditions: {
       clear: '맑음',
       cloudy: '구름',
@@ -99,6 +101,7 @@ export const I18N: Record<Lang, I18nPack> = {
     fullscreenToggleLabel: 'Fullscreen',
     zenRestoreLabel: 'Show UI (H)',
     copiedLabel: 'Copied',
+    engineLoadingLabel: 'Syncing',
     conditions: {
       clear: 'Clear',
       cloudy: 'Cloudy',

@@ -118,11 +118,14 @@ export function formatHourToHM(hourFloat: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-/**
- * Simplified NOAA solar elevation angle in degrees (-90..+90)
- * given UTC date, latitude (deg), and longitude (deg).
- */
-export function getSolarElevationDeg(date: Date, lat: number, lon: number): number {
+interface SolarAngles {
+  declRad: number;
+  hourAngleRad: number;
+  latRad: number;
+  elevRad: number;
+}
+
+function computeSolarAngles(date: Date, lat: number, lon: number): SolarAngles {
   const rad = Math.PI / 180;
   const startOfYear = Date.UTC(date.getUTCFullYear(), 0, 0);
   const dayOfYear = Math.floor((date.getTime() - startOfYear) / 86_400_000);
@@ -161,7 +164,61 @@ export function getSolarElevationDeg(date: Date, lat: number, lon: number): numb
     Math.sin(latRad) * Math.sin(decl) +
     Math.cos(latRad) * Math.cos(decl) * Math.cos(hourAngleRad);
 
-  return Math.asin(Math.max(-1, Math.min(1, sinElev))) / rad;
+  return {
+    declRad: decl,
+    hourAngleRad,
+    latRad,
+    elevRad: Math.asin(Math.max(-1, Math.min(1, sinElev))),
+  };
+}
+
+/**
+ * Simplified NOAA solar elevation angle in degrees (-90..+90)
+ * given UTC date, latitude (deg), and longitude (deg).
+ */
+export function getSolarElevationDeg(date: Date, lat: number, lon: number): number {
+  return computeSolarAngles(date, lat, lon).elevRad / (Math.PI / 180);
+}
+
+/**
+ * Solar azimuth in degrees clockwise from north (0=N, 90=E, 180=S, 270=W),
+ * using the same simplified NOAA model as the elevation calculation.
+ */
+export function getSolarAzimuthDeg(date: Date, lat: number, lon: number): number {
+  const { declRad, hourAngleRad, latRad, elevRad } = computeSolarAngles(date, lat, lon);
+  const cosAz =
+    (Math.sin(declRad) - Math.sin(elevRad) * Math.sin(latRad)) /
+    (Math.cos(elevRad) * Math.cos(latRad));
+  const azimuthFromNorth = Math.acos(Math.max(-1, Math.min(1, cosAz))) / (Math.PI / 180);
+  // Morning sun is east of south (<180°), afternoon/evening mirrors west.
+  return hourAngleRad > 0 ? 360 - azimuthFromNorth : azimuthFromNorth;
+}
+
+const SYNODIC_DAYS = 29.530588853;
+/** Known new moon reference: 2000-01-06 18:14 UTC. */
+const NEW_MOON_EPOCH_MS = Date.UTC(2000, 0, 6, 18, 14);
+
+/** Lunar phase as a fraction of the synodic cycle (0 = new, 0.5 = full). */
+export function getMoonPhase(date: Date): number {
+  const days = (date.getTime() - NEW_MOON_EPOCH_MS) / 86_400_000;
+  const age = ((days % SYNODIC_DAYS) + SYNODIC_DAYS) % SYNODIC_DAYS;
+  return age / SYNODIC_DAYS;
+}
+
+/**
+ * Approximate sun altitude for a display hour (used when previewing a
+ * phase-tick sky, where the real solar elevation no longer applies).
+ * Peaks near `peakAltDeg` at midday and dips below the horizon at night.
+ */
+export function estimateSunAltitudeDeg(
+  hourFloat: number,
+  sunriseHour: number,
+  sunsetHour: number,
+  peakAltDeg = 62,
+): number {
+  const { isSun, progress } = getCelestialProgress(hourFloat, sunriseHour, sunsetHour);
+  if (isSun) return Math.sin(progress * Math.PI) * peakAltDeg;
+  return -(10 + Math.sin(progress * Math.PI) * 42);
 }
 
 export function getCelestialProgress(

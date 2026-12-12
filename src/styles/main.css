@@ -124,6 +124,16 @@ body[data-sky-tone='light'] .test-badge {
   color: #92400e;
 }
 
+/* WebGL sky canvas crossfades in over the CSS gradient once ready */
+#sky-canvas {
+  opacity: 0;
+  transition: opacity 1s ease-out;
+}
+
+#sky-canvas.is-ready {
+  opacity: 1;
+}
+
 /* Cursor Glow */
 .mouse-light {
   position: fixed;
@@ -636,6 +646,7 @@ body[data-zen='true'] #sky-phase-ticks {
   }
 
   .mouse-light,
+  #sky-canvas,
   .obs-trigger-btn,
   .hub-brand-link,
   .obs-trigger-indicator,

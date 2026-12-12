@@ -19,6 +19,8 @@ export interface HudUpdateInput {
     snowfallCm: number;
   };
   isTestMode: boolean;
+  /** True while the WebGL engine chunk is still loading (sync label only). */
+  engineLoading?: boolean;
 }
 
 const STOP_LABELS = ['0%', '33%', '67%', '100%'] as const;
@@ -171,6 +173,8 @@ export class HudController {
     if (syncLabel) {
       if (input.isTestMode) {
         syncLabel.textContent = pack.testModeLabel;
+      } else if (input.engineLoading) {
+        syncLabel.textContent = pack.engineLoadingLabel;
       } else if (input.weather) {
         const t = input.weather.fetchedAt;
         const hhmm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;

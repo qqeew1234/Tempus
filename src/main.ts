@@ -6,7 +6,12 @@ import {
   interpolateSky,
   type SkyKeyframe,
 } from './engine/skyPalette';
-import { getLocalTimeParts, getSolarElevationDeg } from './engine/solar';
+import {
+  estimateSunAltitudeDeg,
+  getLocalTimeParts,
+  getSolarAzimuthDeg,
+  getSolarElevationDeg,
+} from './engine/solar';
 import {
   detectIpOrDefaultLocation,
   fetchLiveWeather,
@@ -377,12 +382,27 @@ function bootstrap(): void {
       sunriseHour: state.weather?.sunriseHour ?? 6.78,
       sunsetHour: state.weather?.sunsetHour ?? 18.37,
       solarElevationDeg: solarElev,
+      // While previewing a phase tick, shade the sun for the preview hour
+      // (and let the renderer estimate its azimuth) instead of real time.
+      shaderSunAltitudeDeg:
+        previewHourFloat !== null
+          ? estimateSunAltitudeDeg(
+              displayHourFloat,
+              state.weather?.sunriseHour ?? 6.78,
+              state.weather?.sunsetHour ?? 18.37,
+            )
+          : undefined,
+      sunAzimuthDeg:
+        previewHourFloat !== null
+          ? undefined
+          : getSolarAzimuthDeg(now, state.location.lat, state.location.lon),
       isDay: sky.isDay,
       condition: eff.condition,
       intensity: eff.intensity,
       cloudCover: eff.cloudCover,
       windSpeedMs: eff.windSpeedMs,
       windDirectionDeg: eff.windDirectionDeg,
+      paletteStops: sky.hexStops,
     });
 
     // Update Cursor Glow
@@ -416,6 +436,7 @@ function bootstrap(): void {
           snowfallCm: eff.snowfallCm,
         },
         isTestMode: state.weatherOverride !== null,
+        engineLoading: !canvasEngine.ready && !canvasEngine.failed,
       });
 
       // Header logo + favicon follow the effective (incl. test-override)
