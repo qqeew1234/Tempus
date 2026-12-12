@@ -75,8 +75,7 @@ export class WeatherTestPanel {
           data-test-cond="${cond}"
           data-active="${isActive ? 'true' : 'false'}"
         >
-          <span>${pack.conditions[cond]}</span>
-          <span class="obs-trigger-indicator" aria-hidden="true"></span>
+          ${pack.conditions[cond]}
         </button>
       `;
     }).join('');
@@ -90,26 +89,24 @@ export class WeatherTestPanel {
           data-test-intensity="${lvl}"
           data-active="${isActive ? 'true' : 'false'}"
         >
-          <span>${pack.intensities[lvl]}</span>
-          <span class="obs-trigger-indicator" aria-hidden="true"></span>
+          ${pack.intensities[lvl]}
         </button>
       `;
     }).join('');
 
+    // Intensity has no effect under clear skies, so the row dims out.
+    const intensityDisabled = activeCondition === 'clear';
+
     this.container.innerHTML = `
-      <div class="flex items-start justify-between gap-2">
-        <div>
-          <h3 class="text-xs font-semibold tracking-tight ui-ink">${pack.testPanelTitle}</h3>
-          <p class="mt-0.5 text-[11px] ui-ink-muted leading-snug">${pack.testPanelSubtitle}</p>
-        </div>
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="test-panel-title">${pack.testPanelTitle}</h3>
         <button
           type="button"
           id="weather-test-live-btn"
-          class="test-chip-btn shrink-0"
+          class="test-live-btn shrink-0"
           data-active="${this.override === null ? 'true' : 'false'}"
         >
-          <span>${pack.testLiveBtn}</span>
-          <span class="obs-trigger-indicator" aria-hidden="true"></span>
+          ${pack.testLiveBtn}
         </button>
       </div>
 
@@ -117,20 +114,19 @@ export class WeatherTestPanel {
         ${conditionButtons}
       </div>
 
-      <div class="mt-3 pt-3 border-t border-current/10 flex items-center justify-between gap-2">
+      <div class="test-intensity-row mt-3 pt-3 flex items-center justify-between gap-2" data-disabled="${intensityDisabled ? 'true' : 'false'}">
         <div class="flex items-center gap-1.5 flex-1">
           ${intensityButtons}
         </div>
       </div>
 
-      <div class="mt-2.5 flex justify-end">
+      <div class="mt-2">
         <button
           type="button"
           id="weather-test-strike-btn"
-          class="test-chip-btn w-full text-center"
+          class="test-strike-btn"
         >
-          <span>⚡ ${pack.testStrikeBtn}</span>
-          <span class="obs-trigger-indicator" aria-hidden="true"></span>
+          ⚡ ${pack.testStrikeBtn}
         </button>
       </div>
     `;

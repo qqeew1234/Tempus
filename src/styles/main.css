@@ -30,7 +30,6 @@ body[data-sky-tone='dark'] {
   --ink-primary: rgba(244, 248, 255, 0.96);
   --ink-secondary: rgba(220, 232, 248, 0.84);
   --ink-muted: rgba(196, 212, 234, 0.72);
-  --panel-bg: rgba(10, 16, 30, 0.82);
   --accent-glow: #7dd3fc;
   color: var(--ink-primary);
 }
@@ -39,7 +38,6 @@ body[data-sky-tone='light'] {
   --ink-primary: rgba(15, 23, 42, 0.92);
   --ink-secondary: rgba(30, 41, 59, 0.8);
   --ink-muted: rgba(51, 65, 85, 0.72);
-  --panel-bg: rgba(248, 251, 255, 0.88);
   --accent-glow: #0284c7;
   color: var(--ink-primary);
 }
@@ -184,9 +182,7 @@ body[data-sky-tone='light'] .test-badge {
 .obs-trigger-btn:hover .obs-trigger-indicator,
 .obs-trigger-btn:focus-visible .obs-trigger-indicator,
 .obs-trigger-btn[data-active='true'] .obs-trigger-indicator,
-.obs-trigger-btn[aria-expanded='true'] .obs-trigger-indicator,
-.test-chip-btn:hover .obs-trigger-indicator,
-.test-chip-btn[data-active='true'] .obs-trigger-indicator {
+.obs-trigger-btn[aria-expanded='true'] .obs-trigger-indicator {
   opacity: 1;
   transform: scaleX(1);
 }
@@ -278,44 +274,121 @@ body[data-sky-tone='light'] .test-badge {
   flex-shrink: 0;
 }
 
-/* Weather Test Panel: flat sheet, square corners, no frame or shadow */
+/* Weather Test Panel: lightweight glassmorphism sheet (always dark so it
+   stays legible over any sky). Sits on the footer's top edge, which leaves
+   exactly a 12px gap to the trigger (the footer inset its trigger by py-3). */
 .weather-test-panel {
-  background: var(--panel-bg);
-  border: none;
-  border-radius: 0;
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  box-shadow: none;
+  bottom: 100%;
+  background: rgba(15, 20, 32, 0.72);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
 }
 
-/* Bezel-less indicator chip: label + indicator bar (see .obs-trigger-btn) */
+.test-panel-title {
+  color: #f8fafc;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Back-to-live text button: dimmed/disabled while already live,
+   sky-blue once a test override is active */
+.test-live-btn {
+  font-size: 12px;
+  font-weight: 500;
+  border: none;
+  border-radius: 6px;
+  padding: 4px 8px;
+  background: transparent;
+  color: rgba(248, 250, 252, 0.65);
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease,
+    opacity 0.16s ease;
+}
+
+.test-live-btn[data-active='true'] {
+  /* Already live (override === null): nothing to go back to */
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.test-live-btn[data-active='false'] {
+  color: #7dd3fc;
+}
+
+.test-live-btn[data-active='false']:hover,
+.test-live-btn[data-active='false']:focus-visible {
+  background: rgba(125, 211, 252, 0.1);
+  color: #7dd3fc;
+}
+
+/* Condition / intensity text buttons: bare by default, soft fill on
+   hover, slightly stronger fill + semibold when selected (no pill, no bar) */
 .test-chip-btn {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 6px 8px;
-  border-radius: 0;
-  font-size: 11.5px;
+  display: block;
+  width: 100%;
+  text-align: center;
+  padding: 8px 0;
+  border-radius: 6px;
+  font-size: 12px;
   font-weight: 500;
   border: none;
   background: transparent;
-  color: var(--ink-muted);
+  color: rgba(248, 250, 252, 0.65);
   cursor: pointer;
-  transition: color 0.16s ease;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease;
 }
 
 .test-chip-btn:hover,
 .test-chip-btn:focus-visible {
-  background: transparent;
-  color: var(--ink-primary);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
 }
 
 .test-chip-btn[data-active='true'] {
-  background: transparent;
-  color: var(--ink-primary);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
   font-weight: 600;
+}
+
+.test-intensity-row {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* Intensity is meaningless under clear skies */
+.test-intensity-row[data-disabled='true'] {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+/* Lightning action: full-width bare text, warm amber on hover */
+.test-strike-btn {
+  display: block;
+  width: 100%;
+  text-align: center;
+  padding: 8px 0;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  border: none;
+  background: transparent;
+  color: rgba(248, 250, 252, 0.75);
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.test-strike-btn:hover,
+.test-strike-btn:focus-visible {
+  background: rgba(251, 191, 36, 0.1);
+  color: #fde68a;
 }
 
 /* Globe World Map Modal */
