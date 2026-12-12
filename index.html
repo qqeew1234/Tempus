@@ -56,7 +56,7 @@
     <!-- Layer 4: Minimal Ambient HUD -->
     <div id="app-hud" class="relative z-10 min-h-screen w-full flex flex-col justify-between">
       <!-- Top Bar (bezel-less: floats directly on the sky) -->
-      <header class="sticky top-0 z-30 w-full">
+      <header id="app-header" class="sticky top-0 z-30 w-full">
         <div
           class="w-full max-w-6xl mx-auto px-4 sm:px-7 py-3.5 flex items-center justify-between gap-3"
         >
@@ -185,7 +185,7 @@
               class="mt-2.5 text-sm sm:text-base font-medium ui-ink-sub"
             ></p>
 
-            <div class="mt-1.5 flex items-baseline gap-2.5 sm:gap-3.5">
+            <div class="mt-1.5 flex items-baseline gap-2.5 sm:gap-3.5 tabular-nums">
               <h1
                 id="hud-clock-hm"
                 class="font-mono text-[clamp(3.6rem,11vw,6.8rem)] font-medium tracking-[-0.04em] leading-none ui-ink tabular-nums"
@@ -224,20 +224,20 @@
               <span>실시간 날씨 불러오는 중...</span>
             </p>
 
-            <p id="hud-interaction-hint" class="mt-3 text-xs ui-ink-muted opacity-80"></p>
           </section>
 
-          <!-- Right-Edge 10-Step Sky Phase Indicator (sky_hours motif, read-only) -->
+          <!-- Right-Edge 10-Step Sky Phase Indicator (sky_hours motif):
+               hover for the phase name, click to preview that sky -->
           <aside
             id="sky-phase-ticks"
             class="hidden sm:flex flex-col items-end justify-center gap-2 self-center py-4"
-            aria-hidden="true"
+            aria-label="시간대 미리보기"
           ></aside>
         </div>
       </main>
 
       <!-- Bottom Bar (bezel-less): Live 4-Stop HEX Swatches + Weather Test Tool Toggle -->
-      <footer class="relative z-30 w-full">
+      <footer id="app-footer" class="relative z-30 w-full">
         <div
           class="w-full max-w-6xl mx-auto px-4 sm:px-7 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
         >
@@ -250,6 +250,59 @@
             <span id="hud-sync-label" class="font-mono text-[11px] ui-ink-muted hidden md:inline">
               LIVE
             </span>
+
+            <!-- Zen (hide UI) Toggle -->
+            <button
+              type="button"
+              id="zen-toggle-btn"
+              class="obs-trigger-btn inline-flex flex-col items-center justify-center gap-1 px-1 py-1 cursor-pointer"
+              aria-label="UI 숨기기"
+              aria-pressed="false"
+            >
+              <svg
+                class="w-4 h-4 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M9.9 4.24A9.5 9.5 0 0 1 12 4c7 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                <path d="M6.61 6.61A13.5 13.5 0 0 0 2 12s3 8 10 8a9.7 9.7 0 0 0 5.39-1.61"></path>
+                <line x1="2" y1="2" x2="22" y2="22"></line>
+                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"></path>
+              </svg>
+              <span class="obs-trigger-indicator" aria-hidden="true"></span>
+            </button>
+
+            <!-- Fullscreen Toggle -->
+            <button
+              type="button"
+              id="fullscreen-toggle-btn"
+              class="obs-trigger-btn inline-flex flex-col items-center justify-center gap-1 px-1 py-1 cursor-pointer"
+              aria-label="전체화면"
+              aria-pressed="false"
+              data-active="false"
+            >
+              <svg
+                class="w-4 h-4 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M8 3H5a2 2 0 0 0-2 2v3"></path>
+                <path d="M21 8V5a2 2 0 0 0-2-2h-3"></path>
+                <path d="M3 16v3a2 2 0 0 0 2 2h3"></path>
+                <path d="M16 21h3a2 2 0 0 0 2-2v-3"></path>
+              </svg>
+              <span class="obs-trigger-indicator" aria-hidden="true"></span>
+            </button>
 
             <!-- Collapsible Weather Effect Test Tool Trigger -->
             <button
@@ -300,6 +353,11 @@
       aria-modal="true"
       aria-label="World Cities Real-Time Sky"
     ></div>
+
+    <!-- Zen Mode Restore Hint (fades in on mouse activity while UI is hidden) -->
+    <button type="button" id="zen-restore-btn" aria-label="UI 다시 표시 (H)">
+      <span id="zen-restore-label">UI 다시 표시 (H)</span>
+    </button>
 
     <noscript>
       <div

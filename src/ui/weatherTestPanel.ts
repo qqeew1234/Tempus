@@ -29,6 +29,7 @@ export class WeatherTestPanel {
   private isOpen = false;
   private lang: Lang = 'ko';
   private override: WeatherOverride | null = null;
+  private previewing = false;
 
   constructor(
     container: HTMLElement,
@@ -53,9 +54,14 @@ export class WeatherTestPanel {
     }
   }
 
-  public update(lang: Lang, override: WeatherOverride | null): void {
+  public update(
+    lang: Lang,
+    override: WeatherOverride | null,
+    previewing = false,
+  ): void {
     this.lang = lang;
     this.override = override;
+    this.previewing = previewing;
     if (this.isOpen) {
       this.render();
     }
@@ -104,7 +110,7 @@ export class WeatherTestPanel {
           type="button"
           id="weather-test-live-btn"
           class="test-live-btn shrink-0"
-          data-active="${this.override === null ? 'true' : 'false'}"
+          data-active="${this.override === null && !this.previewing ? 'true' : 'false'}"
         >
           ${pack.testLiveBtn}
         </button>

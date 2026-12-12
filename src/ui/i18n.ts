@@ -24,7 +24,10 @@ export interface I18nPack {
   globeSubtitle: string;
   globeMyLocation: string;
   globeClose: string;
-  hints: Record<WeatherCondition, string>;
+  zenToggleLabel: string;
+  fullscreenToggleLabel: string;
+  zenRestoreLabel: string;
+  copiedLabel: string;
   conditions: Record<WeatherCondition, string>;
   intensities: Record<WeatherIntensity, string>;
 }
@@ -52,14 +55,10 @@ export const I18N: Record<Lang, I18nPack> = {
     globeSubtitle: '도시 핀을 선택하면 해당 위치의 실시간 시각·하늘·날씨로 전환됩니다.',
     globeMyLocation: '현재 위치로',
     globeClose: 'ESC',
-    hints: {
-      clear: '커서를 움직여 대기의 빛을 느껴보세요.',
-      cloudy: '실시간 운량과 바람에 따라 구름이 흘러갑니다.',
-      fog: '커서를 움직이면 주변 안개가 부드럽게 걷힙니다.',
-      rain: '커서가 보이지 않는 우산이 되어 빗줄기를 갈라냅니다.',
-      snow: '커서를 휘저으면 눈송이가 바람을 따라 흩날립니다.',
-      thunderstorm: '화면을 클릭하거나 탭하면 해당 상공에서 번개가 내리칩니다.',
-    },
+    zenToggleLabel: 'UI 숨기기',
+    fullscreenToggleLabel: '전체화면',
+    zenRestoreLabel: 'UI 다시 표시 (H)',
+    copiedLabel: '복사됨',
     conditions: {
       clear: '맑음',
       cloudy: '구름',
@@ -96,14 +95,10 @@ export const I18N: Record<Lang, I18nPack> = {
     globeSubtitle: 'Select a city pin to switch to its real-time local sky and weather.',
     globeMyLocation: 'My Location',
     globeClose: 'ESC',
-    hints: {
-      clear: 'Move your cursor to interact with the atmospheric glow.',
-      cloudy: 'Cloud layers drift with real-time wind and cloud cover.',
-      fog: 'Move your cursor to gently part the surrounding mist.',
-      rain: 'Your cursor acts as an invisible umbrella deflecting raindrops.',
-      snow: 'Sweep your cursor to swirl snowflakes in the wind.',
-      thunderstorm: 'Click or tap anywhere in the sky to trigger a lightning bolt.',
-    },
+    zenToggleLabel: 'Hide UI',
+    fullscreenToggleLabel: 'Fullscreen',
+    zenRestoreLabel: 'Show UI (H)',
+    copiedLabel: 'Copied',
     conditions: {
       clear: 'Clear',
       cloudy: 'Cloudy',

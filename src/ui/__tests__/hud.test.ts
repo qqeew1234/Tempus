@@ -20,6 +20,8 @@ class FakeElement {
     this.attrs[name] = value;
   }
 
+  addEventListener(_type: string, _fn: unknown): void {}
+
   replaceChildren(...nodes: unknown[]): void {
     this.children = nodes;
     this.textContent = nodes
@@ -98,6 +100,23 @@ describe('HudController', () => {
     expect(elements.get('sky-gradient')?.style.background).toBe(input.sky.gradientCss);
     expect(fakeDocument.body.dataset.skyTone).toBe(input.sky.tone);
     expect(fakeDocument.documentElement.lang).toBe('ko');
+
+    // Weather line carries weather data only (location lives in the header).
+    expect(elements.get('hud-weather-line')?.textContent).not.toContain('대한민국');
+    expect(elements.get('hud-weather-line')?.textContent).toContain('동기화 중');
+
+    // Phase ticks are labelled preview buttons for all 10 phases.
+    const ticksHtml = elements.get('sky-phase-ticks')?.innerHTML ?? '';
+    expect(ticksHtml).toContain('data-tick-idx="0"');
+    expect(ticksHtml).toContain('data-tick-idx="9"');
+    expect(ticksHtml).toContain('천문 박명');
+    expect(ticksHtml).toContain('심야');
+    expect(ticksHtml).toContain('<button');
+
+    // Swatches are click-to-copy buttons carrying their HEX value.
+    const swatchesHtml = elements.get('hud-swatches')?.innerHTML ?? '';
+    expect(swatchesHtml).toContain('<button');
+    expect(swatchesHtml).toContain('data-hex="#');
 
     // Second update reuses the cache instead of re-scanning the DOM.
     const clockLookupsBefore = getElementById.mock.calls.filter(

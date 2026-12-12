@@ -1,4 +1,4 @@
-import type { InterpolatedSky, WeatherCondition } from '../engine/skyPalette';
+import { SKY_KEYFRAMES, type InterpolatedSky, type WeatherCondition } from '../engine/skyPalette';
 import { formatHourToHM, type LocalTimeParts } from '../engine/solar';
 import type { LocationInfo, WeatherSnapshot } from '../engine/weatherService';
 import { I18N, type Lang } from './i18n';
@@ -29,7 +29,20 @@ export class HudController {
   private lastHexKey = '';
   private lastWeatherKey = '';
   private ticksInitialized = false;
+  private lastTickLang: Lang | null = null;
+  private lastLang: Lang = 'ko';
+  private copyTimers = new WeakMap<HTMLButtonElement, number>();
   private elCache = new Map<string, HTMLElement | null>();
+
+  constructor() {
+    // Click-to-copy for the live HEX swatches (one delegated listener).
+    document.getElementById('hud-swatches')?.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement | null)?.closest?.(
+        '[data-hex]',
+      ) as HTMLButtonElement | null;
+      if (btn) this.copySwatch(btn);
+    });
+  }
 
   /** Static HUD elements are resolved once instead of scanning the DOM per update. */
   private el(id: string): HTMLElement | null {
@@ -40,6 +53,7 @@ export class HudController {
   }
 
   public update(input: HudUpdateInput): void {
+    this.lastLang = input.lang;
     const pack = I18N[input.lang];
     document.documentElement.lang = input.lang;
     document.title = pack.docTitle;
@@ -106,17 +120,14 @@ export class HudController {
     this.setText('hud-clock-tz', input.timeParts.tzAbbr);
     this.setText('hud-phase-name', input.sky.phaseName[input.lang]);
 
-    // Concise live weather line (built with textContent: location names come
-    // from third-party geocoding APIs and must never be parsed as HTML)
+    // Concise live weather line: weather data only (the header already
+    // shows the location), built with textContent so API strings are never
+    // parsed as HTML.
     const weatherLine = this.el('hud-weather-line');
     if (weatherLine) {
       const segments: { text: string; mono?: boolean }[] = !input.weather
-        ? [
-            { text: fullLocation },
-            { text: input.weatherFailed ? pack.weatherError : pack.loadingWeather },
-          ]
+        ? [{ text: input.weatherFailed ? pack.weatherError : pack.loadingWeather }]
         : [
-            { text: fullLocation },
             { text: `${Math.round(input.weather.temperatureC)}°C`, mono: true },
             {
               text: input.isTestMode
@@ -133,12 +144,10 @@ export class HudController {
       }
     }
 
-    this.setText('hud-interaction-hint', pack.hints[input.effectiveCondition]);
+    // 4. Right-Edge 10-Tick Sky Phase Indicator (hover labels, click to preview)
+    this.updatePhaseTicks(input.sky.phaseIndex, input.lang);
 
-    // 4. Right-Edge 10-Tick Sky Progress Indicator (read-only)
-    this.updatePhaseTicks(input.sky.phaseIndex);
-
-    // 5. Bottom Dock Live 4-Stop HEX Swatches
+    // 5. Bottom Bar Live 4-Stop HEX Swatches (click to copy)
     const hexKey = input.sky.hexStops.join(',');
     if (hexKey !== this.lastHexKey) {
       this.lastHexKey = hexKey;
@@ -147,10 +156,10 @@ export class HudController {
         swatchBox.innerHTML = input.sky.hexStops
           .map(
             (hex, i) => `
-            <span class="swatch-chip font-mono text-[11px] ui-ink-sub" title="${STOP_LABELS[i]}">
+            <button type="button" class="swatch-chip font-mono text-[11px] ui-ink-sub" data-hex="${hex}" title="${STOP_LABELS[i]}" aria-label="${hex}">
               <span class="swatch-dot" style="background: ${hex};"></span>
-              <span>${hex}</span>
-            </span>
+              <span class="swatch-hex">${hex}</span>
+            </button>
           `,
           )
           .join('');
@@ -200,14 +209,42 @@ export class HudController {
     line.replaceChildren(...nodes);
   }
 
-  private updatePhaseTicks(activeIndex: number): void {
+  /** Copy a swatch HEX to the clipboard; briefly swap its label to "Copied". */
+  private copySwatch(btn: HTMLButtonElement): void {
+    const hex = btn.dataset.hex;
+    if (!hex) return;
+    try {
+      void navigator.clipboard?.writeText(hex).catch(() => {});
+    } catch {
+      // Clipboard unavailable (insecure context): still show the feedback.
+    }
+    const label = btn.querySelector('.swatch-hex');
+    if (label) label.textContent = I18N[this.lastLang].copiedLabel;
+    btn.dataset.copied = 'true';
+    const prevTimer = this.copyTimers.get(btn);
+    if (prevTimer !== undefined) window.clearTimeout(prevTimer);
+    const timer = window.setTimeout(() => {
+      if (label) label.textContent = hex;
+      delete btn.dataset.copied;
+      this.copyTimers.delete(btn);
+    }, 1200);
+    this.copyTimers.set(btn, timer);
+  }
+
+  private updatePhaseTicks(activeIndex: number, lang: Lang): void {
     const container = this.el('sky-phase-ticks');
     if (!container) return;
 
-    if (!this.ticksInitialized) {
+    if (!this.ticksInitialized || this.lastTickLang !== lang) {
       this.ticksInitialized = true;
-      container.innerHTML = Array.from({ length: 10 }, (_, idx) => {
-        return `<span class="phase-tick" data-tick-idx="${idx}" data-active="${idx === activeIndex ? 'true' : 'false'}"></span>`;
+      this.lastTickLang = lang;
+      container.setAttribute(
+        'aria-label',
+        lang === 'ko' ? '시간대 미리보기' : 'Time-of-day preview',
+      );
+      container.innerHTML = SKY_KEYFRAMES.map((kf, idx) => {
+        const name = kf.name[lang];
+        return `<button type="button" class="phase-tick-item" data-tick-idx="${idx}" data-active="${idx === activeIndex ? 'true' : 'false'}" aria-label="${name}"><span class="phase-tick-label" aria-hidden="true">${name}</span><span class="phase-tick" aria-hidden="true"></span></button>`;
       }).join('');
       this.lastPhaseIndex = activeIndex;
       return;
@@ -215,7 +252,7 @@ export class HudController {
 
     if (this.lastPhaseIndex !== activeIndex) {
       this.lastPhaseIndex = activeIndex;
-      container.querySelectorAll<HTMLElement>('.phase-tick').forEach((el, idx) => {
+      container.querySelectorAll<HTMLElement>('.phase-tick-item').forEach((el, idx) => {
         el.dataset.active = idx === activeIndex ? 'true' : 'false';
       });
     }

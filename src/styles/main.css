@@ -238,8 +238,43 @@ body[data-sky-tone='light'] .test-badge {
   }
 }
 
-/* 10-Step Sky Phase Ticks (sky_hours motif): flat bezel-less bars */
+/* 10-Step Sky Phase Ticks (sky_hours motif): flat bezel-less bars.
+   Each bar is a button: hover reveals its phase name to the left,
+   click previews that phase's sky. */
+.phase-tick-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 3px 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.phase-tick-label {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  opacity: 0;
+  pointer-events: none;
+  text-shadow: 0 1px 8px rgba(4, 10, 24, 0.45);
+  transition: opacity 0.18s ease;
+}
+
+.phase-tick-item:hover .phase-tick-label,
+.phase-tick-item:focus-visible .phase-tick-label {
+  opacity: 0.92;
+}
+
 .phase-tick {
+  display: block;
   height: 5px;
   width: 10px;
   border-radius: 0;
@@ -249,21 +284,77 @@ body[data-sky-tone='light'] .test-badge {
   transition: width 0.3s ease, background-color 0.3s ease, opacity 0.3s ease;
 }
 
-.phase-tick[data-active='true'] {
+.phase-tick-item[data-active='true'] .phase-tick {
   width: 24px;
   background: var(--ink-primary);
   opacity: 1;
 }
 
-/* Live 4-Stop Swatch readout: flat dot + hex text, no chip chrome */
+/* Zen (wallpaper) mode: header, footer and phase ticks fade away,
+   leaving only the sky and the main clock. */
+#app-header,
+#app-footer,
+#sky-phase-ticks {
+  transition: opacity 0.45s ease;
+}
+
+body[data-zen='true'] #app-header,
+body[data-zen='true'] #app-footer,
+body[data-zen='true'] #sky-phase-ticks {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Restore hint that surfaces on mouse activity while Zen is active */
+#zen-restore-btn {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 40;
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  background: rgba(15, 20, 32, 0.55);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease, background-color 0.16s ease;
+}
+
+#zen-restore-btn.zen-restore-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#zen-restore-btn:hover {
+  background: rgba(15, 20, 32, 0.72);
+}
+
+/* Live 4-Stop Swatch readout: flat dot + hex text, click to copy */
 .swatch-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 4px 2px 0;
+  padding: 2px 6px 2px 4px;
   border-radius: 0;
   background: transparent;
   border: none;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.swatch-chip:hover,
+.swatch-chip:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.swatch-chip[data-copied='true'] {
+  color: var(--accent-glow);
 }
 
 .swatch-dot {
@@ -549,6 +640,11 @@ body[data-sky-tone='light'] .test-badge {
   .hub-brand-link,
   .obs-trigger-indicator,
   .phase-tick,
+  .phase-tick-label,
+  #app-header,
+  #app-footer,
+  #sky-phase-ticks,
+  #zen-restore-btn,
   #main-stage-content {
     transition: none;
   }

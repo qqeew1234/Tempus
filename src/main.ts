@@ -1,6 +1,7 @@
 import './styles/main.css';
 import { DEFAULT_CITY, type CityPreset } from './engine/cities';
 import {
+  SKY_KEYFRAMES,
   getAnchoredKeyframes,
   interpolateSky,
   type SkyKeyframe,
@@ -21,7 +22,7 @@ import { GlobeModal } from './ui/globeModal';
 import { DynamicBrandLogo } from './ui/dynamicLogo';
 import { HudController } from './ui/hud';
 import { WeatherTestPanel, type WeatherOverride } from './ui/weatherTestPanel';
-import type { Lang } from './ui/i18n';
+import { I18N, type Lang } from './ui/i18n';
 
 const STORAGE_LANG_KEY = 'tempus_lang_v1';
 const WEATHER_REFRESH_MS = 10 * 60 * 1000;
@@ -52,6 +53,10 @@ function bootstrap(): void {
   const globeTriggerBtn = document.getElementById('globe-trigger-btn');
   const testPanelEl = document.getElementById('weather-test-panel');
   const testToggleBtn = document.getElementById('weather-test-toggle');
+  const zenToggleBtn = document.getElementById('zen-toggle-btn');
+  const fullscreenToggleBtn = document.getElementById('fullscreen-toggle-btn');
+  const zenRestoreBtn = document.getElementById('zen-restore-btn');
+  const zenRestoreLabelEl = document.getElementById('zen-restore-label');
 
   if (!canvasEl || !globeModalEl || !globeTriggerBtn || !testPanelEl || !testToggleBtn) {
     return;
@@ -72,6 +77,10 @@ function bootstrap(): void {
 
   // Smooth sky hour transition when switching cities on the Globe map
   let displayHourFloat = getLocalTimeParts(new Date(), state.location.timeZone).hourFloat;
+
+  // Phase-tick preview: when set, the sky eases to that keyframe hour
+  // instead of the real time (clock readout stays real-time).
+  let previewHourFloat: number | null = null;
 
   // Cursor glow inertia
   const mouse = {
@@ -164,6 +173,11 @@ function bootstrap(): void {
   const testPanel = new WeatherTestPanel(testPanelEl, testToggleBtn, {
     onChangeOverride: (override) => {
       state.weatherOverride = override;
+      // "Back to live" also leaves any phase-tick sky preview.
+      if (override === null && previewHourFloat !== null) {
+        previewHourFloat = null;
+        testPanel.update(state.lang, null, false);
+      }
       hudDirty = true;
     },
     onTriggerLightning: () => {
@@ -182,6 +196,15 @@ function bootstrap(): void {
     }
   });
 
+  const applyChromeLabels = (lang: Lang) => {
+    const pack = I18N[lang];
+    zenToggleBtn?.setAttribute('aria-label', pack.zenToggleLabel);
+    fullscreenToggleBtn?.setAttribute('aria-label', pack.fullscreenToggleLabel);
+    zenRestoreBtn?.setAttribute('aria-label', pack.zenRestoreLabel);
+    if (zenRestoreLabelEl) zenRestoreLabelEl.textContent = pack.zenRestoreLabel;
+  };
+  applyChromeLabels(state.lang);
+
   const setLang = (next: Lang) => {
     if (state.lang === next) return;
     state.lang = next;
@@ -190,17 +213,74 @@ function bootstrap(): void {
     } catch {
       // Ignore storage errors
     }
+    applyChromeLabels(state.lang);
     globeModal.update(state.lang, state.location.id);
-    testPanel.update(state.lang, state.weatherOverride);
+    testPanel.update(state.lang, state.weatherOverride, previewHourFloat !== null);
     hudDirty = true;
   };
 
   document.getElementById('lang-ko-btn')?.addEventListener('click', () => setLang('ko'));
   document.getElementById('lang-en-btn')?.addEventListener('click', () => setLang('en'));
 
+  // Phase-tick preview: click a tick to ease the sky to that phase,
+  // click it again (or use "Back to live") to return to real time.
+  document.getElementById('sky-phase-ticks')?.addEventListener('click', (e) => {
+    const item = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-tick-idx]');
+    if (!item) return;
+    const keyframe = SKY_KEYFRAMES[Number(item.dataset.tickIdx)];
+    if (!keyframe) return;
+    previewHourFloat = previewHourFloat === keyframe.hour ? null : keyframe.hour;
+    hudDirty = true;
+    testPanel.update(state.lang, state.weatherOverride, previewHourFloat !== null);
+  });
+
+  // Zen (wallpaper) mode: hide header/footer/ticks, sky + clock remain.
+  let zenOn = false;
+  let zenHintTimer: number | undefined;
+  const noteZenActivity = () => {
+    if (!zenOn || !zenRestoreBtn) return;
+    zenRestoreBtn.classList.add('zen-restore-visible');
+    window.clearTimeout(zenHintTimer);
+    zenHintTimer = window.setTimeout(() => {
+      zenRestoreBtn.classList.remove('zen-restore-visible');
+    }, 2600);
+  };
+  const setZen = (next: boolean) => {
+    zenOn = next;
+    document.body.dataset.zen = next ? 'true' : 'false';
+    zenToggleBtn?.setAttribute('aria-pressed', String(next));
+    if (zenToggleBtn) zenToggleBtn.dataset.active = String(next);
+    if (next) {
+      testPanel.toggle(false);
+      noteZenActivity();
+    } else {
+      zenRestoreBtn?.classList.remove('zen-restore-visible');
+      window.clearTimeout(zenHintTimer);
+    }
+  };
+  zenToggleBtn?.addEventListener('click', () => setZen(!zenOn));
+  zenRestoreBtn?.addEventListener('click', () => setZen(false));
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+    } else {
+      void document.documentElement.requestFullscreen().catch(() => {});
+    }
+  };
+  fullscreenToggleBtn?.addEventListener('click', toggleFullscreen);
+  document.addEventListener('fullscreenchange', () => {
+    const on = Boolean(document.fullscreenElement);
+    if (fullscreenToggleBtn) {
+      fullscreenToggleBtn.dataset.active = String(on);
+      fullscreenToggleBtn.setAttribute('aria-pressed', String(on));
+    }
+  });
+
   window.addEventListener(
     'pointermove',
     (e) => {
+      noteZenActivity();
       canvasEngine.setPointer(e.clientX, e.clientY, true);
       if (e.pointerType === 'mouse') {
         mouse.tx = e.clientX;
@@ -218,6 +298,7 @@ function bootstrap(): void {
 
   // Click / tap sky during thunderstorm triggers a lightning bolt above that X
   window.addEventListener('pointerdown', (e) => {
+    noteZenActivity();
     const target = e.target as HTMLElement | null;
     if (target?.closest('button, a, #globe-modal, #weather-test-panel, header, footer')) {
       return;
@@ -228,10 +309,31 @@ function bootstrap(): void {
     }
   });
 
+  // Double-click empty sky toggles Zen mode
+  window.addEventListener('dblclick', (e) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, a, #globe-modal, #weather-test-panel, header, footer')) {
+      return;
+    }
+    if (globeModal.openState) return;
+    setZen(!zenOn);
+  });
+
   window.addEventListener('keydown', (e) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('input, textarea, [contenteditable]')) return;
     if (e.key === 'Escape') {
+      if (zenOn) {
+        setZen(false);
+        return;
+      }
       if (globeModal.openState) globeModal.close();
       testPanel.toggle(false);
+      return;
+    }
+    if ((e.key === 'h' || e.key === 'H') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (globeModal.openState) return;
+      setZen(!zenOn);
     }
   });
 
@@ -247,14 +349,16 @@ function bootstrap(): void {
     const now = new Date();
     const timeParts = getLocalTimeParts(now, state.location.timeZone);
 
-    // Smoothly interpolate displayHourFloat (handles city switches gracefully)
-    let diff = timeParts.hourFloat - displayHourFloat;
+    // Smoothly interpolate displayHourFloat toward the target hour
+    // (real time, a tick preview, or a city switch on the Globe map).
+    const targetHourFloat = previewHourFloat ?? timeParts.hourFloat;
+    let diff = targetHourFloat - displayHourFloat;
     if (diff > 12) diff -= 24;
     if (diff < -12) diff += 24;
     if (Math.abs(diff) > 0.0005) {
       displayHourFloat = (displayHourFloat + diff * Math.min(1, rawDt * 4.5) + 24) % 24;
     } else {
-      displayHourFloat = timeParts.hourFloat;
+      displayHourFloat = targetHourFloat;
     }
 
     const eff = getEffectiveWeather();
