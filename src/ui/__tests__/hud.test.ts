@@ -94,16 +94,22 @@ describe('HudController', () => {
 
     expect(elements.get('hud-clock-hm')?.textContent).toBe(input.timeParts.formattedHM);
     expect(elements.get('hud-clock-s')?.textContent).toBe(input.timeParts.formattedS);
-    expect(elements.get('hud-date-line')?.textContent).toBe(
-      input.timeParts.formattedDate.ko,
+    expect(elements.get('hud-meta-line')?.textContent).toBe(
+      `${input.timeParts.metaDate} · 정오`,
     );
     expect(elements.get('sky-gradient')?.style.background).toBe(input.sky.gradientCss);
     expect(fakeDocument.body.dataset.skyTone).toBe(input.sky.tone);
     expect(fakeDocument.documentElement.lang).toBe('ko');
 
-    // Weather line carries weather data only (location lives in the header).
-    expect(elements.get('hud-weather-line')?.textContent).not.toContain('대한민국');
-    expect(elements.get('hud-weather-line')?.textContent).toContain('동기화 중');
+    // Mini grid carries weather data only (location lives in the header),
+    // with dash placeholders while no snapshot is loaded yet.
+    const gridHtml = elements.get('hud-weather-grid')?.innerHTML ?? '';
+    expect(gridHtml).not.toContain('대한민국');
+    expect(gridHtml).toContain('기온');
+    expect(gridHtml).toContain('상태');
+    expect(gridHtml).toContain('바람');
+    expect(gridHtml).toContain('일출 / 일몰');
+    expect(gridHtml).not.toContain('강수');
 
     // Phase ticks are labelled preview buttons for all 10 phases.
     const ticksHtml = elements.get('sky-phase-ticks')?.innerHTML ?? '';
@@ -127,5 +133,39 @@ describe('HudController', () => {
       ([id]) => id === 'hud-clock-hm',
     ).length;
     expect(clockLookupsAfter).toBe(clockLookupsBefore);
+  });
+
+  it('adds the precip column only while precipitation is falling', () => {
+    const { elements } = installFakeDocument();
+    const hud = new HudController();
+    const base = makeInput();
+    const weather = {
+      condition: 'rain' as const,
+      intensity: 'moderate' as const,
+      label: { ko: '비', en: 'Rain' },
+      wmoCode: 61,
+      temperatureC: 7.4,
+      cloudCover: 80,
+      windSpeedMs: 2.34,
+      windDirectionDeg: 180,
+      precipitationMm: 2.4,
+      rainMm: 2.4,
+      snowfallCm: 0,
+      isDay: false,
+      sunriseHour: 6.78,
+      sunsetHour: 18.37,
+      timeZone: 'Asia/Seoul',
+      fetchedAt: new Date(),
+    };
+
+    hud.update({ ...base, weather, effectivePrecip: { precipitationMm: 2.4, rainMm: 2.4, snowfallCm: 0 } });
+    const rainy = elements.get('hud-weather-grid')?.innerHTML ?? '';
+    expect(rainy).toContain('강수');
+    expect(rainy).toContain('2.4 mm/h');
+    expect(rainy).toContain('7°C');
+
+    hud.update({ ...base, weather, effectivePrecip: { precipitationMm: 0, rainMm: 0, snowfallCm: 0 } });
+    const dry = elements.get('hud-weather-grid')?.innerHTML ?? '';
+    expect(dry).not.toContain('강수');
   });
 });

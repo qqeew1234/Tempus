@@ -166,12 +166,10 @@
         <div
           class="w-full max-w-6xl mx-auto px-5 sm:px-7 py-8 sm:py-12 flex-1 flex items-end justify-between gap-6"
         >
-          <!-- Minimal Sky & Weather Focal Readout -->
+          <!-- Editorial dashboard: meta (date · phase) / clock / divider / mini grid -->
           <section class="hero-readable max-w-2xl pb-2 sm:pb-4">
-            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs tracking-[0.08em] ui-ink-muted">
-              <span id="hud-phase-index">04/10</span>
-              <span class="opacity-40">·</span>
-              <span id="hud-solar-elev">태양 고도 +18° · 일출 06:47 · 일몰 18:22</span>
+            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <p id="hud-meta-line" class="hud-meta-line">2026. 12. 12 SAT · 심야</p>
               <span
                 id="hud-test-badge"
                 class="hidden text-[10px] font-semibold tracking-wider uppercase test-badge"
@@ -180,12 +178,7 @@
               </span>
             </div>
 
-            <p
-              id="hud-date-line"
-              class="mt-2.5 text-sm sm:text-base font-medium ui-ink-sub"
-            ></p>
-
-            <div class="mt-1.5 flex items-baseline gap-2.5 sm:gap-3.5 tabular-nums">
+            <div class="mt-2.5 flex items-baseline gap-2.5 sm:gap-3.5 tabular-nums">
               <h1
                 id="hud-clock-hm"
                 class="font-mono text-[clamp(3.6rem,11vw,6.8rem)] font-medium tracking-[-0.04em] leading-none ui-ink tabular-nums"
@@ -206,23 +199,11 @@
               </span>
             </div>
 
-            <p
-              id="hud-phase-name"
-              class="mt-3 text-xl sm:text-3xl font-semibold tracking-tight ui-ink"
-            >
-              Morning Haze
-            </p>
+            <div class="hud-divider" aria-hidden="true"></div>
 
-            <p
-              id="hud-weather-line"
-              class="mt-2 text-sm sm:text-base ui-ink-sub flex flex-wrap items-center gap-x-2.5 gap-y-1"
-            >
-              <span>서울</span>
-              <span class="opacity-40">·</span>
-              <span class="font-mono">--°C</span>
-              <span class="opacity-40">·</span>
-              <span>실시간 날씨 불러오는 중...</span>
-            </p>
+            <div id="hud-weather-grid" class="weather-mini-grid" aria-label="Weather">
+              <!-- Populated dynamically: label-over-value mini columns -->
+            </div>
 
           </section>
 

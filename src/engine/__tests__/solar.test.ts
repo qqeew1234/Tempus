@@ -22,6 +22,7 @@ describe('solar utilities', () => {
     const seoul = getLocalTimeParts(sample, 'Asia/Seoul');
     expect(seoul.formattedHM).toBe('20:00');
     expect(seoul.formattedDate.ko).toContain('2026');
+    expect(seoul.metaDate).toBe('2026. 12. 03 THU');
     expect(seoul.formattedDate.ko).toContain('12월');
     expect(seoul.formattedDate.ko).toContain('3일');
     expect(seoul.formattedDate.ko).toContain('목요일');

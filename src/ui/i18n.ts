@@ -6,11 +6,12 @@ export interface I18nPack {
   docTitle: string;
   loadingWeather: string;
   weatherError: string;
-  solarElevationLabel: string;
   sunriseLabel: string;
   sunsetLabel: string;
   windLabel: string;
   windUnit: string;
+  tempGridLabel: string;
+  weatherConditionGridLabel: string;
   precipLabel: string;
   rainLabel: string;
   snowLabel: string;
@@ -43,11 +44,12 @@ export const I18N: Record<Lang, I18nPack> = {
     docTitle: 'Tempus · 실시간 하늘과 날씨',
     loadingWeather: '실시간 날씨 동기화 중...',
     weatherError: '실시간 날씨를 불러오지 못했습니다. 잠시 후 다시 시도합니다.',
-    solarElevationLabel: '태양 고도',
     sunriseLabel: '일출',
     sunsetLabel: '일몰',
-    windLabel: '풍속',
+    windLabel: '바람',
     windUnit: 'm/s',
+    tempGridLabel: '기온',
+    weatherConditionGridLabel: '상태',
     precipLabel: '강수',
     rainLabel: '강우',
     snowLabel: '강설',
@@ -90,11 +92,12 @@ export const I18N: Record<Lang, I18nPack> = {
     docTitle: 'Tempus · Real-Time Sky & Weather',
     loadingWeather: 'Syncing live weather...',
     weatherError: 'Could not load live weather. Please try again shortly.',
-    solarElevationLabel: 'Solar Elev',
     sunriseLabel: 'Sunrise',
     sunsetLabel: 'Sunset',
     windLabel: 'Wind',
     windUnit: 'm/s',
+    tempGridLabel: 'Temp',
+    weatherConditionGridLabel: 'Condition',
     precipLabel: 'Precip',
     rainLabel: 'Rain',
     snowLabel: 'Snow',

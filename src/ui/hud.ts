@@ -29,7 +29,7 @@ export class HudController {
   private lastTone: 'light' | 'dark' | null = null;
   private lastPhaseIndex = -1;
   private lastHexKey = '';
-  private lastWeatherKey = '';
+  private lastGridKey = '';
   private ticksInitialized = false;
   private lastTickLang: Lang | null = null;
   private lastLang: Lang = 'ko';
@@ -98,51 +98,66 @@ export class HudController {
       enBtn.setAttribute('aria-pressed', String(input.lang === 'en'));
     }
 
-    // 3. Central Minimal Focal Readout
-    const phaseNum = String(input.sky.phaseIndex + 1).padStart(2, '0');
-    this.setText('hud-phase-index', `${phaseNum}/10`);
-
-    const elevRounded = Math.round(input.solarElevationDeg);
-    const elevSign = elevRounded >= 0 ? '+' : '';
+    // 3. Editorial dashboard: meta line (date · phase) over the main
+    // clock, then the mini grid below the divider (rendered in markup).
     const sunriseStr = formatHourToHM(input.weather?.sunriseHour ?? 6.78);
     const sunsetStr = formatHourToHM(input.weather?.sunsetHour ?? 18.37);
-    this.setText(
-      'hud-solar-elev',
-      `${pack.solarElevationLabel} ${elevSign}${elevRounded}° · ${pack.sunriseLabel} ${sunriseStr} · ${pack.sunsetLabel} ${sunsetStr}`,
-    );
 
     const testBadge = this.el('hud-test-badge');
     if (testBadge) {
       testBadge.classList.toggle('hidden', !input.isTestMode);
     }
 
-    this.setText('hud-date-line', input.timeParts.formattedDate[input.lang]);
+    this.setText(
+      'hud-meta-line',
+      `${input.timeParts.metaDate} · ${input.sky.phaseName[input.lang]}`,
+    );
     this.setText('hud-clock-hm', input.timeParts.formattedHM);
     this.setText('hud-clock-s', input.timeParts.formattedS);
     this.setText('hud-clock-tz', input.timeParts.tzAbbr);
-    this.setText('hud-phase-name', input.sky.phaseName[input.lang]);
 
-    // Concise live weather line: weather data only (the header already
-    // shows the location), built with textContent so API strings are never
-    // parsed as HTML.
-    const weatherLine = this.el('hud-weather-line');
-    if (weatherLine) {
-      const segments: { text: string; mono?: boolean }[] = !input.weather
-        ? [{ text: input.weatherFailed ? pack.weatherError : pack.loadingWeather }]
-        : [
-            { text: `${Math.round(input.weather.temperatureC)}°C`, mono: true },
-            {
-              text: input.isTestMode
-                ? pack.conditions[input.effectiveCondition]
-                : input.weather.label[input.lang],
-            },
-            { text: `${pack.windLabel} ${input.effectiveWindSpeedMs.toFixed(1)} ${pack.windUnit}`, mono: true },
-            { text: this.precipText(pack, input), mono: true },
-          ];
-      const weatherKey = segments.map((seg) => seg.text).join('|') + `|${input.lang}`;
-      if (weatherKey !== this.lastWeatherKey) {
-        this.lastWeatherKey = weatherKey;
-        this.renderWeatherLine(weatherLine, segments);
+    // 4-column mini grid (label over value). The precip column only
+    // appears while precipitation is actually falling.
+    const weatherGrid = this.el('hud-weather-grid');
+    if (weatherGrid) {
+      const columns: Array<{ label: string; value: string; mono?: boolean }> = [
+        {
+          label: pack.tempGridLabel,
+          value: input.weather ? `${Math.round(input.weather.temperatureC)}°C` : '—',
+          mono: true,
+        },
+        {
+          label: pack.weatherConditionGridLabel,
+          value: !input.weather
+            ? '—'
+            : input.isTestMode
+              ? pack.conditions[input.effectiveCondition]
+              : input.weather.label[input.lang],
+        },
+        {
+          label: pack.windLabel,
+          value: input.weather
+            ? `${input.effectiveWindSpeedMs.toFixed(1)} ${pack.windUnit}`
+            : '—',
+          mono: true,
+        },
+        {
+          label: `${pack.sunriseLabel} / ${pack.sunsetLabel}`,
+          value: `${sunriseStr} / ${sunsetStr}`,
+          mono: true,
+        },
+      ];
+      if (input.effectivePrecip.precipitationMm > 0) {
+        columns.push({
+          label: pack.precipLabel,
+          value: this.precipValue(input),
+          mono: true,
+        });
+      }
+      const gridKey = columns.map((c) => `${c.label}=${c.value}`).join('|') + `|${input.lang}`;
+      if (gridKey !== this.lastGridKey) {
+        this.lastGridKey = gridKey;
+        this.renderWeatherGrid(weatherGrid, columns);
       }
     }
 
@@ -185,32 +200,24 @@ export class HudController {
     }
   }
 
-  private precipText(pack: (typeof I18N)[Lang], input: HudUpdateInput): string {
+  private precipValue(input: HudUpdateInput): string {
     const { snowfallCm, rainMm, precipitationMm } = input.effectivePrecip;
-    if (snowfallCm > 0) return `${pack.snowLabel} ${snowfallCm.toFixed(1)} cm/h`;
-    if (rainMm > 0) return `${pack.rainLabel} ${rainMm.toFixed(1)} mm/h`;
-    if (precipitationMm > 0) return `${pack.precipLabel} ${precipitationMm.toFixed(1)} mm/h`;
-    return `${pack.precipLabel} 0 mm`;
+    if (snowfallCm > 0) return `${snowfallCm.toFixed(1)} cm/h`;
+    if (rainMm > 0) return `${rainMm.toFixed(1)} mm/h`;
+    return `${precipitationMm.toFixed(1)} mm`;
   }
 
-  private renderWeatherLine(
-    line: HTMLElement,
-    segments: { text: string; mono?: boolean }[],
+  private renderWeatherGrid(
+    grid: HTMLElement,
+    columns: Array<{ label: string; value: string; mono?: boolean }>,
   ): void {
-    const nodes: Node[] = [];
-    segments.forEach((seg, i) => {
-      if (i > 0) {
-        const dot = document.createElement('span');
-        dot.className = 'opacity-40';
-        dot.textContent = '·';
-        nodes.push(dot);
-      }
-      const span = document.createElement('span');
-      if (seg.mono) span.className = 'font-mono';
-      span.textContent = seg.text;
-      nodes.push(span);
-    });
-    line.replaceChildren(...nodes);
+    // Labels/values are own-pack or numeric strings only (no external text).
+    grid.innerHTML = columns
+      .map(
+        (col) =>
+          `<div class="weather-mini-cell"><span class="weather-mini-label">${col.label}</span><span class="weather-mini-value${col.mono ? ' font-mono' : ''}">${col.value}</span></div>`,
+      )
+      .join('');
   }
 
   /** Copy a swatch HEX to the clipboard; briefly swap its label to "Copied". */

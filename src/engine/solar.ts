@@ -6,6 +6,8 @@ export interface LocalTimeParts {
   formattedHM: string;
   formattedS: string;
   formattedDate: { ko: string; en: string };
+  /** Editorial dashboard meta date, e.g. `2026. 12. 12 SAT`. */
+  metaDate: string;
   tzAbbr: string;
 }
 
@@ -29,7 +31,10 @@ interface TzFormatters {
   time: Intl.DateTimeFormat;
   dateKo: Intl.DateTimeFormat;
   dateEn: Intl.DateTimeFormat;
+  meta: Intl.DateTimeFormat;
 }
+
+const WEEKDAY_SHORT_EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
 
 // Intl.DateTimeFormat construction is expensive and this runs every animation
 // frame, so cache one formatter set per IANA time zone.
@@ -62,6 +67,13 @@ function getFormatters(timeZone: string): TzFormatters | null {
         day: 'numeric',
         year: 'numeric',
       }),
+      meta: new Intl.DateTimeFormat('en-GB', {
+        timeZone,
+        weekday: 'short',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }),
     };
     formatterCache.set(timeZone, formatters);
     return formatters;
@@ -77,6 +89,7 @@ export function getLocalTimeParts(date: Date, timeZone: string): LocalTimeParts 
   let tzAbbr = TZ_ABBR_MAP[timeZone] ?? '';
   let dateKo = '';
   let dateEn = '';
+  let metaDate = '';
 
   const formatters = getFormatters(timeZone);
   if (formatters) {
@@ -88,10 +101,23 @@ export function getLocalTimeParts(date: Date, timeZone: string): LocalTimeParts 
     }
     dateKo = formatters.dateKo.format(date);
     dateEn = formatters.dateEn.format(date);
+    let metaYear = '';
+    let metaMonth = '';
+    let metaDay = '';
+    let metaWeekday = '';
+    for (const part of formatters.meta.formatToParts(date)) {
+      if (part.type === 'year') metaYear = part.value;
+      else if (part.type === 'month') metaMonth = part.value;
+      else if (part.type === 'day') metaDay = part.value;
+      else if (part.type === 'weekday') metaWeekday = part.value;
+    }
+    metaDate = `${metaYear}. ${metaMonth}. ${metaDay} ${metaWeekday.toUpperCase()}`;
   } else {
     // Fallback to local system clock/date if timezone string is invalid
     dateKo = date.toLocaleDateString('ko-KR');
     dateEn = date.toLocaleDateString('en-US');
+    const pad = (n: number) => String(n).padStart(2, '0');
+    metaDate = `${date.getFullYear()}. ${pad(date.getMonth() + 1)}. ${pad(date.getDate())} ${WEEKDAY_SHORT_EN[date.getDay()]}`;
   }
 
   const hourFloat = hour + minute / 60 + second / 3600;
@@ -106,6 +132,7 @@ export function getLocalTimeParts(date: Date, timeZone: string): LocalTimeParts 
     formattedHM,
     formattedS,
     formattedDate: { ko: dateKo, en: dateEn },
+    metaDate,
     tzAbbr,
   };
 }
