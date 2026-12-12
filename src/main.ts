@@ -62,6 +62,8 @@ function bootstrap(): void {
   const fullscreenToggleBtn = document.getElementById('fullscreen-toggle-btn');
   const manualHintEl = document.getElementById('manual-hide-hint');
   const manualHintLabelEl = document.getElementById('manual-hide-hint-label');
+  const shareBtn = document.getElementById('share-btn');
+  const shareCopiedLabelEl = document.getElementById('share-copied-label');
 
   if (!canvasEl || !globeModalEl || !globeTriggerBtn || !testPanelEl || !testToggleBtn) {
     return;
@@ -86,6 +88,10 @@ function bootstrap(): void {
   // Phase-tick preview: when set, the sky eases to that keyframe hour
   // instead of the real time (clock readout stays real-time).
   let previewHourFloat: number | null = null;
+
+  // Latest phase/condition labels for the share sheet text.
+  let sharePhaseName = '';
+  let shareConditionLabel = '';
 
   // Cursor glow inertia
   const mouse = {
@@ -207,6 +213,9 @@ function bootstrap(): void {
     zenToggleBtn?.setAttribute('title', pack.zenToggleLabel);
     fullscreenToggleBtn?.setAttribute('aria-label', pack.fullscreenToggleLabel);
     fullscreenToggleBtn?.setAttribute('title', pack.fullscreenToggleLabel);
+    shareBtn?.setAttribute('aria-label', pack.shareLabel);
+    shareBtn?.setAttribute('title', pack.shareLabel);
+    if (shareCopiedLabelEl) shareCopiedLabelEl.textContent = pack.shareCopiedLabel;
     if (manualHintLabelEl) manualHintLabelEl.textContent = pack.manualHideHintLabel;
   };
   applyChromeLabels(state.lang);
@@ -341,6 +350,45 @@ function bootstrap(): void {
     document.removeEventListener('fullscreenchange', onFullscreenChange),
   );
 
+  // Share: OS share sheet on touch devices with Web Share API, otherwise
+  // copy the site URL with a brief check + label feedback on the button.
+  let shareFeedbackTimer: number | undefined;
+  const copySiteLink = async () => {
+    try {
+      await navigator.clipboard?.writeText(window.location.origin);
+    } catch {
+      // Clipboard unavailable in this context; feedback still confirms tap.
+    }
+    if (shareBtn) shareBtn.dataset.copied = 'true';
+    window.clearTimeout(shareFeedbackTimer);
+    shareFeedbackTimer = window.setTimeout(() => {
+      if (shareBtn) delete shareBtn.dataset.copied;
+    }, 1500);
+  };
+  const onShareClick = async () => {
+    const isTouchDevice =
+      window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window;
+    if (isTouchDevice && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: 'TEMPUS',
+          text: I18N[state.lang].shareText(sharePhaseName, shareConditionLabel),
+          url: window.location.origin,
+        });
+        return;
+      } catch (err) {
+        // User dismissed the sheet: stay silent instead of copying.
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      }
+    }
+    void copySiteLink();
+  };
+  shareBtn?.addEventListener('click', onShareClick);
+  chromeCleanups.push(() => {
+    shareBtn?.removeEventListener('click', onShareClick);
+    window.clearTimeout(shareFeedbackTimer);
+  });
+
   const onIdleActivity = (e: Event) => noteActivity(e);
   const activityEvents: Array<[string, AddEventListenerOptions]> = [
     ['mousemove', { passive: true }],
@@ -453,6 +501,12 @@ function bootstrap(): void {
       intensity: eff.intensity,
       cloudCover: eff.cloudCover,
     });
+
+    sharePhaseName = sky.phaseName[state.lang];
+    shareConditionLabel =
+      state.weather && state.weatherOverride === null
+        ? state.weather.label[state.lang]
+        : I18N[state.lang].conditions[eff.condition];
 
     // Update Canvas
     canvasEngine.render(rawDt, {

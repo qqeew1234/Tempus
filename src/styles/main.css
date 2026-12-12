@@ -303,6 +303,7 @@ body[data-sky-tone='light'] .test-badge {
 /* Wallpaper chrome controls (manual hide / fullscreen): borderless
    transparent icon buttons with a faint hover highlight. */
 .chrome-icon-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -338,6 +339,41 @@ body[data-sky-tone='light'] .test-badge {
 
 #fullscreen-toggle-btn[data-active='true'] .icon-enter {
   display: none;
+}
+
+/* Share button: brief check icon + copied label above the button */
+#share-btn .icon-check {
+  display: none;
+}
+
+#share-btn[data-copied='true'] .icon-check {
+  display: block;
+}
+
+#share-btn[data-copied='true'] .icon-share {
+  display: none;
+}
+
+.share-copied-label {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 4px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  background: rgba(15, 20, 32, 0.72);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+#share-btn[data-copied='true'] .share-copied-label {
+  opacity: 1;
 }
 
 /* Manualhide / idle-hide (wallpaper mode): header, footer and phase ticks
@@ -700,6 +736,7 @@ body[data-idle-hidden='true'] * {
   #sky-phase-ticks,
   #manual-hide-hint,
   .chrome-icon-btn,
+  .share-copied-label,
   #main-stage-content {
     transition: none;
   }
