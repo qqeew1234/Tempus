@@ -1,11 +1,12 @@
 import type { WeatherCondition } from '../engine/skyPalette';
 
 /**
- * Dynamic 24-hour ring brand mark, shared by the header logo and the tab
- * favicon so both always render the identical SVG. Three bold layers only
- * (background plate, track ring, progress ring) so it stays legible at 16px:
- * the progress ring sweeps the current time of day and its gradient follows
- * the live weather condition and solar time band.
+ * Dynamic 12-hour clock ring brand mark, shared by the header logo and the
+ * tab favicon so both always render the identical SVG. Three bold layers
+ * only (background plate, fixed translucent track, progress ring) so it
+ * stays legible at 16px: the progress ring sweeps the current 12-hour clock
+ * position and its gradient follows the live weather condition and solar
+ * time band.
  */
 
 export type LogoTimeBand = 'day' | 'twilight' | 'night';
@@ -16,12 +17,13 @@ export interface DynamicLogoInput {
   /** Effective condition (weather-test overrides included). */
   condition: WeatherCondition;
   sunAltitudeDeg: number;
-  /** Live sky palette hex stops; [0] is the plate, [2] is the track. */
+  /** Live sky palette hex stops; [0] is the plate (the track is fixed). */
   paletteStops?: readonly string[];
 }
 
 export const LOGO_DEFAULT_BACKGROUND = '#151825';
-export const LOGO_DEFAULT_TRACK = '#3A3552';
+/** Fixed track so the empty arc stays distinct from the plate in any sky. */
+export const LOGO_TRACK_COLOR = 'rgba(255, 255, 255, 0.12)';
 
 const RING_RADIUS = 19;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS; // ≈ 119.38
@@ -38,12 +40,12 @@ const RING_GRADIENTS: Record<RingWeather, Record<LogoTimeBand, readonly [string,
   clouds: {
     day: ['#CBD5E1', '#64748B'],
     twilight: ['#D8B4FE', '#94A3B8'],
-    night: ['#94A3B8', '#475569'],
+    night: ['#CBD5E1', '#64748B'],
   },
   fog: {
     day: ['#E2E8F0', '#94A3B8'],
     twilight: ['#CBD5E1', '#64748B'],
-    night: ['#94A3B8', '#64748B'],
+    night: ['#E2E8F0', '#94A3B8'],
   },
   rain: {
     day: ['#38BDF8', '#2563EB'],
@@ -76,19 +78,24 @@ export function resolveRingGradient(
   return RING_GRADIENTS[weather][band];
 }
 
-/** Fraction of the day elapsed, with a 2% floor so 00:00 still shows a tick. */
-export function logoDayProgress(hours: number, minutes: number): number {
-  return Math.max(0.02, (hours * 60 + minutes) / 1440);
+/**
+ * Fraction of the 12-hour clock elapsed. Exactly 12:00/00:00 renders the
+ * full ring; other times keep a 3% floor so the tick is always visible.
+ * (21:16 → 9:16 → (9×60+16)/720 ≈ 77%, just past the 9 o'clock mark.)
+ */
+export function logoClockProgress(hours: number, minutes: number): number {
+  const minutesIn12h = (hours % 12) * 60 + minutes;
+  return minutesIn12h === 0 ? 1 : Math.max(0.03, minutesIn12h / 720);
 }
 
 export function buildTempusLogoSvg(input: DynamicLogoInput): string {
   const background = input.paletteStops?.[0] ?? LOGO_DEFAULT_BACKGROUND;
-  const track = input.paletteStops?.[2] ?? LOGO_DEFAULT_TRACK;
+  const track = LOGO_TRACK_COLOR;
   const [gradientStart, gradientEnd] = resolveRingGradient(
     input.condition,
     resolveLogoTimeBand(input.sunAltitudeDeg),
   );
-  const progress = logoDayProgress(input.hours, input.minutes);
+  const progress = logoClockProgress(input.hours, input.minutes);
   const dashOffset = RING_CIRCUMFERENCE * (1 - progress);
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="${GRADIENT_ID}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${gradientStart}"/><stop offset="100%" stop-color="${gradientEnd}"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="16" fill="${background}"/><circle cx="32" cy="32" r="19" fill="none" stroke="${track}" stroke-width="9"/><circle cx="32" cy="32" r="19" fill="none" stroke="url(#${GRADIENT_ID})" stroke-width="9" stroke-linecap="round" stroke-dasharray="${RING_CIRCUMFERENCE.toFixed(2)}" stroke-dashoffset="${dashOffset.toFixed(2)}" transform="rotate(-90 32 32)"/></svg>`;

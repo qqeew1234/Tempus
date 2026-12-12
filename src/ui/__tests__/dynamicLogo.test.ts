@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DynamicBrandLogo,
   buildTempusLogoSvg,
-  logoDayProgress,
+  logoClockProgress,
   resolveLogoTimeBand,
   resolveRingGradient,
   type DynamicLogoInput,
@@ -27,29 +27,42 @@ describe('buildTempusLogoSvg', () => {
     expect(svg).toContain('viewBox="0 0 64 64"');
     expect(svg).toContain('<rect x="2" y="2" width="60" height="60" rx="16" fill="#151825"/>');
     expect(svg).toContain(
-      '<circle cx="32" cy="32" r="19" fill="none" stroke="#3A3552" stroke-width="9"/>',
+      '<circle cx="32" cy="32" r="19" fill="none" stroke="rgba(255, 255, 255, 0.12)" stroke-width="9"/>',
     );
     expect(svg).toContain('stroke-linecap="round"');
     expect(svg).toContain('stroke-dasharray="119.38"');
     expect(svg).toContain('transform="rotate(-90 32 32)"');
-    // 12:00 is halfway through the day.
-    expect(svg).toContain('stroke-dashoffset="59.69"');
+    // 12:00 sharp is a full ring on the 12-hour cycle.
+    expect(svg).toContain('stroke-dashoffset="0.00"');
     expect(svg).toContain('stop-color="#FDE047"');
     expect(svg).toContain('stop-color="#FB923C"');
   });
 
-  it('keeps a minimum 2% progress tick just after midnight', () => {
-    expect(logoDayProgress(0, 0)).toBe(0.02);
-    expect(logoDayProgress(0, 1)).toBe(0.02);
-    expect(logoDayProgress(12, 0)).toBe(0.5);
-    const svg = buildTempusLogoSvg(input({ hours: 0, minutes: 0, sunAltitudeDeg: -30 }));
-    expect(svg).toContain('stroke-dashoffset="116.99"');
+  it('runs on a 12-hour cycle: full at 12:00/00:00, 3% floor just after', () => {
+    expect(logoClockProgress(0, 0)).toBe(1);
+    expect(logoClockProgress(12, 0)).toBe(1);
+    expect(logoClockProgress(0, 1)).toBe(0.03);
+    expect(logoClockProgress(12, 1)).toBe(0.03);
+    expect(logoClockProgress(6, 0)).toBe(0.5);
+    // 21:16 is 9:16 on a 12-hour dial: just past the 9 o'clock mark.
+    expect(logoClockProgress(21, 16)).toBeCloseTo(556 / 720);
+    expect(logoClockProgress(23, 59)).toBeCloseTo(719 / 720);
+
+    const midnight = buildTempusLogoSvg(
+      input({ hours: 0, minutes: 0, sunAltitudeDeg: -30 }),
+    );
+    expect(midnight).toContain('stroke-dashoffset="0.00"');
     // Night + clear gradient.
-    expect(svg).toContain('stop-color="#93C5FD"');
-    expect(svg).toContain('stop-color="#E2E8F0"');
+    expect(midnight).toContain('stop-color="#93C5FD"');
+    expect(midnight).toContain('stop-color="#E2E8F0"');
+
+    const evening = buildTempusLogoSvg(
+      input({ hours: 21, minutes: 16, sunAltitudeDeg: -30 }),
+    );
+    expect(evening).toContain('stroke-dashoffset="27.19"');
   });
 
-  it('falls back to the default plate/track colors without a palette', () => {
+  it('falls back to the default plate color, track stays fixed translucent', () => {
     const svg = buildTempusLogoSvg({
       hours: 6,
       minutes: 30,
@@ -57,7 +70,7 @@ describe('buildTempusLogoSvg', () => {
       sunAltitudeDeg: 0,
     });
     expect(svg).toContain('fill="#151825"');
-    expect(svg).toContain('stroke="#3A3552"');
+    expect(svg).toContain('stroke="rgba(255, 255, 255, 0.12)"');
     // Twilight + rain gradient.
     expect(svg).toContain('stop-color="#60A5FA"');
     expect(svg).toContain('stop-color="#4F46E5"');
@@ -80,8 +93,9 @@ describe('logo time band & gradient mapping', () => {
     // 'cloudy' in app terms is the spec's 'clouds' row.
     expect(resolveRingGradient('cloudy', 'day')).toEqual(['#CBD5E1', '#64748B']);
     expect(resolveRingGradient('cloudy', 'twilight')).toEqual(['#D8B4FE', '#94A3B8']);
-    expect(resolveRingGradient('cloudy', 'night')).toEqual(['#94A3B8', '#475569']);
+    expect(resolveRingGradient('cloudy', 'night')).toEqual(['#CBD5E1', '#64748B']);
     expect(resolveRingGradient('fog', 'twilight')).toEqual(['#CBD5E1', '#64748B']);
+    expect(resolveRingGradient('fog', 'night')).toEqual(['#E2E8F0', '#94A3B8']);
     expect(resolveRingGradient('rain', 'night')).toEqual(['#38BDF8', '#1D4ED8']);
     expect(resolveRingGradient('snow', 'day')).toEqual(['#FFFFFF', '#BAE6FD']);
     expect(resolveRingGradient('thunderstorm', 'day')).toEqual(['#FACC15', '#7C3AED']);
