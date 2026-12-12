@@ -2,14 +2,12 @@ import {
   AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
-  CanvasTexture,
   Color,
-  LineBasicMaterial,
-  LineSegments,
+  DoubleSide,
   Mesh,
+  MeshBasicMaterial,
   PlaneGeometry,
   Points,
-  PointsMaterial,
   ShaderMaterial,
   type IUniform,
   type Scene,
@@ -27,7 +25,8 @@ import { NOISE_GLSL } from './glslNoise';
 
 const MAX_RAIN = 1600;
 const MAX_SNOW = 900;
-const MAX_BOLT_VERTICES = 900;
+const MAX_BOLT_VERTICES = 1024;
+const MAX_BOLT_INDICES = 4096;
 
 const RAIN_VERTEX = /* glsl */ `
 uniform float uTime;
@@ -167,11 +166,11 @@ export class WeatherSystem {
   private snowMaterial: ShaderMaterial;
   private fogMesh: Mesh;
   private fogMaterial: ShaderMaterial;
-  private bolt: LineSegments;
-  private boltMaterial: LineBasicMaterial;
-  private boltGlow: Points;
-  private boltGlowMaterial: PointsMaterial;
+  private bolt: Mesh;
+  private boltMaterial: MeshBasicMaterial;
   private boltPositions: Float32Array;
+  private boltColors: Float32Array;
+  private boltIndex: Uint32Array;
 
   private shared: Record<string, IUniform>;
   private flashAge = 10;
@@ -275,54 +274,31 @@ export class WeatherSystem {
     this.fogMesh.renderOrder = 9;
     scene.add(this.fogMesh);
 
-    // --- Lightning bolt (fractal polyline, regenerated per strike) ---
+    // --- Lightning bolt: one continuous ribbon mesh per strike (shared
+    // vertices along each polyline, so joints never double-blend into
+    // glowing nodes; width/brightness taper along the channel). ---
     this.boltPositions = new Float32Array(MAX_BOLT_VERTICES * 3);
+    this.boltColors = new Float32Array(MAX_BOLT_VERTICES * 3);
+    this.boltIndex = new Uint32Array(MAX_BOLT_INDICES);
     const boltGeo = new BufferGeometry();
     boltGeo.setAttribute('position', new BufferAttribute(this.boltPositions, 3));
+    boltGeo.setAttribute('color', new BufferAttribute(this.boltColors, 3));
+    boltGeo.setIndex(new BufferAttribute(this.boltIndex, 1));
     boltGeo.setDrawRange(0, 0);
-    this.boltMaterial = new LineBasicMaterial({
-      color: new Color('#d7e6ff'),
+    this.boltMaterial = new MeshBasicMaterial({
+      vertexColors: true,
       transparent: true,
       opacity: 0,
       blending: AdditiveBlending,
       depthWrite: false,
       depthTest: false,
+      side: DoubleSide,
     });
-    this.bolt = new LineSegments(boltGeo, this.boltMaterial);
+    this.bolt = new Mesh(boltGeo, this.boltMaterial);
     this.bolt.frustumCulled = false;
     this.bolt.visible = false;
     this.bolt.renderOrder = 12;
     scene.add(this.bolt);
-
-    // Soft sprite glow sharing the bolt geometry so the 1px line reads as
-    // a luminous channel instead of a hairline.
-    const glowCanvas = document.createElement('canvas');
-    glowCanvas.width = 64;
-    glowCanvas.height = 64;
-    const gctx = glowCanvas.getContext('2d');
-    if (gctx) {
-      const grad = gctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-      grad.addColorStop(0, 'rgba(255,255,255,1)');
-      grad.addColorStop(0.35, 'rgba(190,214,255,0.55)');
-      grad.addColorStop(1, 'rgba(160,190,255,0)');
-      gctx.fillStyle = grad;
-      gctx.fillRect(0, 0, 64, 64);
-    }
-    this.boltGlowMaterial = new PointsMaterial({
-      color: new Color('#bcd4ff'),
-      size: 0.85,
-      map: new CanvasTexture(glowCanvas),
-      transparent: true,
-      opacity: 0,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      depthTest: false,
-    });
-    this.boltGlow = new Points(boltGeo, this.boltGlowMaterial);
-    this.boltGlow.frustumCulled = false;
-    this.boltGlow.visible = false;
-    this.boltGlow.renderOrder = 12;
-    scene.add(this.boltGlow);
   }
 
   /** Frustum sizes (world units) at the fog and bolt planes, for layout. */
@@ -345,68 +321,135 @@ export class WeatherSystem {
     this.flashAge = 0;
   }
 
+  private subdivideBolt(a: BoltPoint, b: BoltPoint, depth: number, amount: number): BoltPoint[] {
+    const out: BoltPoint[] = [a];
+    const rec = (p: BoltPoint, q: BoltPoint, d: number, amt: number): void => {
+      if (d <= 0) {
+        out.push(q);
+        return;
+      }
+      const mid: BoltPoint = {
+        x: (p.x + q.x) / 2 + (Math.random() - 0.5) * amt,
+        y: (p.y + q.y) / 2 + (Math.random() - 0.5) * amt * 0.35,
+      };
+      rec(p, mid, d - 1, amt * 0.54);
+      rec(mid, q, d - 1, amt * 0.54);
+    };
+    rec(a, b, depth, amount);
+    return out;
+  }
+
   private buildBolt(ndcX: number): void {
     const topY = this.boltHeight * 0.5;
     const bottomY = -this.boltHeight * 0.08;
     const startX = ndcX * (this.boltWidth / 2);
     const endX = startX + (Math.random() - 0.5) * this.boltWidth * 0.14;
 
-    const main: BoltPoint[] = [];
-    const displace = (a: BoltPoint, b: BoltPoint, depth: number): void => {
-      if (depth <= 0) {
-        main.push(b);
-        return;
-      }
-      const mid: BoltPoint = {
-        x: (a.x + b.x) / 2 + (Math.random() - 0.5) * this.boltWidth * 0.06 * (depth / 5),
-        y: (a.y + b.y) / 2 + (Math.random() - 0.5) * this.boltHeight * 0.02 * (depth / 5),
-      };
-      displace(a, mid, depth - 1);
-      displace(mid, b, depth - 1);
-    };
+    interface Channel {
+      pts: BoltPoint[];
+      width0: number;
+      width1: number;
+      bright0: number;
+      bright1: number;
+    }
     const start: BoltPoint = { x: startX, y: topY };
-    main.push(start);
-    displace(start, { x: endX, y: bottomY }, 6);
+    const main = this.subdivideBolt(start, { x: endX, y: bottomY }, 6, this.boltWidth * 0.06);
+    const channels: Channel[] = [
+      { pts: main, width0: 0.17, width1: 0.045, bright0: 1, bright1: 0.5 },
+    ];
 
-    const polylines: BoltPoint[][] = [main];
-    // 2-3 branches forking downward from the main channel.
+    // Branches get the same midpoint-displacement subdivision as the main
+    // channel, angled away from it, tapering in width and brightness.
     const branchCount = 2 + Math.floor(Math.random() * 2);
     for (let i = 0; i < branchCount; i++) {
       const fromIdx = 3 + Math.floor(Math.random() * Math.max(1, main.length - 6));
       const from = main[fromIdx];
       if (!from) continue;
-      const dir = Math.random() < 0.5 ? -1 : 1;
-      const branch: BoltPoint[] = [from];
-      let bx = from.x;
-      let by = from.y;
-      const steps = 4 + Math.floor(Math.random() * 3);
-      for (let s = 0; s < steps; s++) {
-        bx += dir * this.boltWidth * (0.015 + Math.random() * 0.02);
-        by -= this.boltHeight * (0.04 + Math.random() * 0.05);
-        branch.push({ x: bx, y: by });
-      }
-      polylines.push(branch);
+      const prev = main[Math.max(0, fromIdx - 1)] ?? from;
+      const next = main[Math.min(main.length - 1, fromIdx + 1)] ?? from;
+      const baseAngle = Math.atan2(next.y - prev.y, next.x - prev.x);
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const angle = baseAngle + side * (0.45 + Math.random() * 0.35);
+      const len = this.boltHeight * (0.16 + Math.random() * 0.14);
+      const end: BoltPoint = {
+        x: from.x + Math.cos(angle) * len,
+        y: Math.max(from.y + Math.sin(angle) * len, bottomY),
+      };
+      const branchPts = this.subdivideBolt(from, end, 4, this.boltWidth * 0.02);
+      channels.push({ pts: branchPts, width0: 0.075, width1: 0.008, bright0: 0.62, bright1: 0.05 });
     }
 
-    let cursor = 0;
-    for (const line of polylines) {
-      for (let i = 0; i < line.length - 1; i++) {
-        const a = line[i];
-        const b = line[i + 1];
-        if (!a || !b || cursor + 6 > this.boltPositions.length) break;
-        this.boltPositions[cursor++] = a.x;
-        this.boltPositions[cursor++] = a.y;
-        this.boltPositions[cursor++] = -9;
-        this.boltPositions[cursor++] = b.x;
-        this.boltPositions[cursor++] = b.y;
-        this.boltPositions[cursor++] = -9;
+    // One continuous ribbon per channel: shared vertices along the path
+    // (miter-scaled offsets), so no per-segment caps or sprites overlap.
+    let vCursor = 0;
+    let iCursor = 0;
+    for (const ch of channels) {
+      const { pts } = ch;
+      if (pts.length < 2 || vCursor + pts.length * 2 > MAX_BOLT_VERTICES) break;
+      const base = vCursor / 3;
+      for (let i = 0; i < pts.length; i++) {
+        const pt = pts[i];
+        if (!pt) break;
+        const prev = pts[Math.max(0, i - 1)] ?? pt;
+        const next = pts[Math.min(pts.length - 1, i + 1)] ?? pt;
+        let dx = next.x - prev.x;
+        let dy = next.y - prev.y;
+        const dLen = Math.hypot(dx, dy) || 1;
+        dx /= dLen;
+        dy /= dLen;
+        const perpX = -dy;
+        const perpY = dx;
+        // Miter scale from the turn angle at this point (clamped bevel).
+        let miter = 1;
+        if (i > 0 && i < pts.length - 1) {
+          const ax = pt.x - prev.x;
+          const ay = pt.y - prev.y;
+          const bx = next.x - pt.x;
+          const by = next.y - pt.y;
+          const aLen = Math.hypot(ax, ay) || 1;
+          const bLen = Math.hypot(bx, by) || 1;
+          const cosTurn = (ax / aLen) * (bx / bLen) + (ay / aLen) * (by / bLen);
+          miter = Math.min(1.55, 1 / Math.max(0.65, Math.sqrt(Math.max(0, (1 + cosTurn) / 2))));
+        }
+        const t = pts.length > 1 ? i / (pts.length - 1) : 0;
+        const halfW = ((ch.width0 + (ch.width1 - ch.width0) * t) / 2) * miter;
+        const bright = ch.bright0 + (ch.bright1 - ch.bright0) * t;
+        const cr = 0.82 * bright;
+        const cg = 0.9 * bright;
+        const cb = 1.0 * bright;
+        this.boltPositions[vCursor] = pt.x + perpX * halfW;
+        this.boltPositions[vCursor + 1] = pt.y + perpY * halfW;
+        this.boltPositions[vCursor + 2] = -9;
+        this.boltColors[vCursor] = cr;
+        this.boltColors[vCursor + 1] = cg;
+        this.boltColors[vCursor + 2] = cb;
+        vCursor += 3;
+        this.boltPositions[vCursor] = pt.x - perpX * halfW;
+        this.boltPositions[vCursor + 1] = pt.y - perpY * halfW;
+        this.boltPositions[vCursor + 2] = -9;
+        this.boltColors[vCursor] = cr;
+        this.boltColors[vCursor + 1] = cg;
+        this.boltColors[vCursor + 2] = cb;
+        vCursor += 3;
+      }
+      for (let i = 0; i < pts.length - 1; i++) {
+        if (iCursor + 6 > MAX_BOLT_INDICES) break;
+        const a = base + i * 2;
+        this.boltIndex[iCursor++] = a;
+        this.boltIndex[iCursor++] = a + 1;
+        this.boltIndex[iCursor++] = a + 2;
+        this.boltIndex[iCursor++] = a + 1;
+        this.boltIndex[iCursor++] = a + 3;
+        this.boltIndex[iCursor++] = a + 2;
       }
     }
+
     const geo = this.bolt.geometry;
-    geo.setDrawRange(0, cursor / 3);
+    geo.setDrawRange(0, iCursor);
     geo.attributes.position.needsUpdate = true;
+    geo.attributes.color.needsUpdate = true;
+    if (geo.index) geo.index.needsUpdate = true;
     this.bolt.visible = true;
-    this.boltGlow.visible = true;
 
     const flashPos = this.shared.uFlashPos?.value as Vector2 | undefined;
     flashPos?.set(ndcX * 0.5 + 0.5, 0.78);
@@ -479,11 +522,9 @@ export class WeatherSystem {
     if (this.shared.uFlash) {
       this.shared.uFlash.value = this.flashIntensity * 0.85;
     }
-    this.boltMaterial.opacity = Math.min(1, this.flashIntensity * 1.2);
-    this.boltGlowMaterial.opacity = Math.min(1, this.flashIntensity * 0.55);
+    this.boltMaterial.opacity = Math.min(1, this.flashIntensity * 1.15);
     if (this.flashIntensity < 0.02) {
       this.bolt.visible = false;
-      this.boltGlow.visible = false;
     }
   }
 
@@ -496,7 +537,5 @@ export class WeatherSystem {
     this.fogMaterial.dispose();
     this.bolt.geometry.dispose();
     this.boltMaterial.dispose();
-    this.boltGlowMaterial.map?.dispose();
-    this.boltGlowMaterial.dispose();
   }
 }
