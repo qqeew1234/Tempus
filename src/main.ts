@@ -60,8 +60,8 @@ function bootstrap(): void {
   const testToggleBtn = document.getElementById('weather-test-toggle');
   const zenToggleBtn = document.getElementById('zen-toggle-btn');
   const fullscreenToggleBtn = document.getElementById('fullscreen-toggle-btn');
-  const zenRestoreBtn = document.getElementById('zen-restore-btn');
-  const zenRestoreLabelEl = document.getElementById('zen-restore-label');
+  const manualHintEl = document.getElementById('manual-hide-hint');
+  const manualHintLabelEl = document.getElementById('manual-hide-hint-label');
 
   if (!canvasEl || !globeModalEl || !globeTriggerBtn || !testPanelEl || !testToggleBtn) {
     return;
@@ -204,9 +204,10 @@ function bootstrap(): void {
   const applyChromeLabels = (lang: Lang) => {
     const pack = I18N[lang];
     zenToggleBtn?.setAttribute('aria-label', pack.zenToggleLabel);
+    zenToggleBtn?.setAttribute('title', pack.zenToggleLabel);
     fullscreenToggleBtn?.setAttribute('aria-label', pack.fullscreenToggleLabel);
-    zenRestoreBtn?.setAttribute('aria-label', pack.zenRestoreLabel);
-    if (zenRestoreLabelEl) zenRestoreLabelEl.textContent = pack.zenRestoreLabel;
+    fullscreenToggleBtn?.setAttribute('title', pack.fullscreenToggleLabel);
+    if (manualHintLabelEl) manualHintLabelEl.textContent = pack.manualHideHintLabel;
   };
   applyChromeLabels(state.lang);
 
@@ -239,32 +240,83 @@ function bootstrap(): void {
     testPanel.update(state.lang, state.weatherOverride, previewHourFloat !== null);
   });
 
-  // Zen (wallpaper) mode: hide header/footer/ticks, sky + clock remain.
-  let zenOn = false;
-  let zenHintTimer: number | undefined;
-  const noteZenActivity = () => {
-    if (!zenOn || !zenRestoreBtn) return;
-    zenRestoreBtn.classList.add('zen-restore-visible');
-    window.clearTimeout(zenHintTimer);
-    zenHintTimer = window.setTimeout(() => {
-      zenRestoreBtn.classList.remove('zen-restore-visible');
-    }, 2600);
+  // Wallpaper chrome controls: manual hide (button / double-click) and
+  // 5s idle auto-hide, plus fullscreen. Pointer/touch only, no custom
+  // keyboard shortcuts. All timers/listeners are torn down on pagehide.
+  const IDLE_HIDE_MS = 5000;
+  const MANUAL_HINT_MS = 2000;
+  let manualHidden = false;
+  let idleHidden = false;
+  let overChrome = false;
+  let idleTimer: number | undefined;
+  let manualHintTimer: number | undefined;
+  const chromeCleanups: Array<() => void> = [];
+
+  const panelIsOpen = () =>
+    testPanelEl ? !testPanelEl.classList.contains('hidden') : false;
+
+  const scheduleIdle = () => {
+    window.clearTimeout(idleTimer);
+    // Suspended while manually hidden, hovering chrome, or panel is open.
+    if (manualHidden || overChrome || panelIsOpen()) return;
+    idleTimer = window.setTimeout(() => {
+      idleHidden = true;
+      document.body.dataset.idleHidden = 'true';
+    }, IDLE_HIDE_MS);
   };
-  const setZen = (next: boolean) => {
-    zenOn = next;
-    document.body.dataset.zen = next ? 'true' : 'false';
+
+  const noteActivity = (e?: Event) => {
+    if (idleHidden) {
+      idleHidden = false;
+      document.body.dataset.idleHidden = 'false';
+    }
+    const t = e?.target as HTMLElement | null | undefined;
+    overChrome =
+      typeof t?.closest === 'function'
+        ? Boolean(t.closest('#app-header, #app-footer'))
+        : false;
+    scheduleIdle();
+  };
+
+  const setManualHidden = (next: boolean) => {
+    manualHidden = next;
+    document.body.dataset.manualHidden = String(next);
     zenToggleBtn?.setAttribute('aria-pressed', String(next));
     if (zenToggleBtn) zenToggleBtn.dataset.active = String(next);
+    window.clearTimeout(idleTimer);
     if (next) {
+      idleHidden = false;
+      document.body.dataset.idleHidden = 'false';
       testPanel.toggle(false);
-      noteZenActivity();
+      manualHintEl?.classList.add('manual-hint-visible');
+      window.clearTimeout(manualHintTimer);
+      manualHintTimer = window.setTimeout(() => {
+        manualHintEl?.classList.remove('manual-hint-visible');
+      }, MANUAL_HINT_MS);
     } else {
-      zenRestoreBtn?.classList.remove('zen-restore-visible');
-      window.clearTimeout(zenHintTimer);
+      manualHintEl?.classList.remove('manual-hint-visible');
+      window.clearTimeout(manualHintTimer);
+      scheduleIdle();
     }
   };
-  zenToggleBtn?.addEventListener('click', () => setZen(!zenOn));
-  zenRestoreBtn?.addEventListener('click', () => setZen(false));
+
+  const onZenToggleClick = () => setManualHidden(!manualHidden);
+  zenToggleBtn?.addEventListener('click', onZenToggleClick);
+  chromeCleanups.push(() => zenToggleBtn?.removeEventListener('click', onZenToggleClick));
+
+  const onDblClick = (e: MouseEvent) => {
+    const target = e.target as HTMLElement | null;
+    if (
+      typeof target?.closest === 'function' &&
+      target.closest('button, a, #globe-modal, #weather-test-panel, header, footer')
+    ) {
+      return;
+    }
+    if (globeModal.openState) return;
+    setManualHidden(!manualHidden);
+  };
+  window.addEventListener('dblclick', onDblClick);
+  chromeCleanups.push(() => window.removeEventListener('dblclick', onDblClick));
 
   const toggleFullscreen = () => {
     if (document.fullscreenElement) {
@@ -274,18 +326,62 @@ function bootstrap(): void {
     }
   };
   fullscreenToggleBtn?.addEventListener('click', toggleFullscreen);
-  document.addEventListener('fullscreenchange', () => {
+  chromeCleanups.push(() =>
+    fullscreenToggleBtn?.removeEventListener('click', toggleFullscreen),
+  );
+  const onFullscreenChange = () => {
     const on = Boolean(document.fullscreenElement);
     if (fullscreenToggleBtn) {
       fullscreenToggleBtn.dataset.active = String(on);
       fullscreenToggleBtn.setAttribute('aria-pressed', String(on));
     }
+  };
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  chromeCleanups.push(() =>
+    document.removeEventListener('fullscreenchange', onFullscreenChange),
+  );
+
+  const onIdleActivity = (e: Event) => noteActivity(e);
+  const activityEvents: Array<[string, AddEventListenerOptions]> = [
+    ['mousemove', { passive: true }],
+    ['mousedown', { passive: true }],
+    ['wheel', { passive: true }],
+    ['touchstart', { passive: true }],
+  ];
+  for (const [type, opts] of activityEvents) {
+    window.addEventListener(type, onIdleActivity, opts);
+    chromeCleanups.push(() => window.removeEventListener(type, onIdleActivity));
+  }
+
+  // Opening the weather panel suspends idle hiding; closing resumes it.
+  const panelObserver = new MutationObserver(() => {
+    if (panelIsOpen()) {
+      window.clearTimeout(idleTimer);
+    } else {
+      scheduleIdle();
+    }
   });
+  if (testPanelEl) {
+    panelObserver.observe(testPanelEl, { attributes: true, attributeFilter: ['class'] });
+  }
+  chromeCleanups.push(() => panelObserver.disconnect());
+
+  scheduleIdle();
+
+  window.addEventListener(
+    'pagehide',
+    () => {
+      window.clearTimeout(idleTimer);
+      window.clearTimeout(manualHintTimer);
+      for (const cleanup of chromeCleanups) cleanup();
+    },
+    { once: true },
+  );
 
   window.addEventListener(
     'pointermove',
     (e) => {
-      noteZenActivity();
+      noteActivity(e);
       canvasEngine.setPointer(e.clientX, e.clientY, true);
       if (e.pointerType === 'mouse') {
         mouse.tx = e.clientX;
@@ -303,7 +399,7 @@ function bootstrap(): void {
 
   // Click / tap sky during thunderstorm triggers a lightning bolt above that X
   window.addEventListener('pointerdown', (e) => {
-    noteZenActivity();
+    noteActivity(e);
     const target = e.target as HTMLElement | null;
     if (target?.closest('button, a, #globe-modal, #weather-test-panel, header, footer')) {
       return;
@@ -314,34 +410,16 @@ function bootstrap(): void {
     }
   });
 
-  // Double-click empty sky toggles Zen mode
-  window.addEventListener('dblclick', (e) => {
-    const target = e.target as HTMLElement | null;
-    if (target?.closest('button, a, #globe-modal, #weather-test-panel, header, footer')) {
-      return;
-    }
-    if (globeModal.openState) return;
-    setZen(!zenOn);
-  });
-
+  // No custom keyboard shortcuts for wallpaper controls (pointer/touch
+  // only); Escape keeps its pre-existing modal/panel dismissal role.
   window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
     const target = e.target as HTMLElement | null;
     if (typeof target?.closest === 'function' && target.closest('input, textarea, [contenteditable]')) {
       return;
     }
-    if (e.key === 'Escape') {
-      if (zenOn) {
-        setZen(false);
-        return;
-      }
-      if (globeModal.openState) globeModal.close();
-      testPanel.toggle(false);
-      return;
-    }
-    if ((e.key === 'h' || e.key === 'H') && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (globeModal.openState) return;
-      setZen(!zenOn);
-    }
+    if (globeModal.openState) globeModal.close();
+    testPanel.toggle(false);
   });
 
   // Main Animation & Real-Time Loop

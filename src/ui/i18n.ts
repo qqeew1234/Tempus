@@ -26,7 +26,7 @@ export interface I18nPack {
   globeClose: string;
   zenToggleLabel: string;
   fullscreenToggleLabel: string;
-  zenRestoreLabel: string;
+  manualHideHintLabel: string;
   copiedLabel: string;
   engineLoadingLabel: string;
   conditions: Record<WeatherCondition, string>;
@@ -58,7 +58,7 @@ export const I18N: Record<Lang, I18nPack> = {
     globeClose: 'ESC',
     zenToggleLabel: 'UI 숨기기',
     fullscreenToggleLabel: '전체화면',
-    zenRestoreLabel: 'UI 다시 표시 (H)',
+    manualHideHintLabel: '화면 더블클릭으로 UI 표시',
     copiedLabel: '복사됨',
     engineLoadingLabel: '동기화 중',
     conditions: {
@@ -99,7 +99,7 @@ export const I18N: Record<Lang, I18nPack> = {
     globeClose: 'ESC',
     zenToggleLabel: 'Hide UI',
     fullscreenToggleLabel: 'Fullscreen',
-    zenRestoreLabel: 'Show UI (H)',
+    manualHideHintLabel: 'Double-click to show UI',
     copiedLabel: 'Copied',
     engineLoadingLabel: 'Syncing',
     conditions: {

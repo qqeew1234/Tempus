@@ -251,12 +251,13 @@
               LIVE
             </span>
 
-            <!-- Zen (hide UI) Toggle -->
+            <!-- Manual UI Hide Toggle -->
             <button
               type="button"
               id="zen-toggle-btn"
-              class="obs-trigger-btn inline-flex flex-col items-center justify-center gap-1 px-1 py-1 cursor-pointer"
+              class="chrome-icon-btn"
               aria-label="UI 숨기기"
+              title="UI 숨기기"
               aria-pressed="false"
             >
               <svg
@@ -274,20 +275,20 @@
                 <line x1="2" y1="2" x2="22" y2="22"></line>
                 <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"></path>
               </svg>
-              <span class="obs-trigger-indicator" aria-hidden="true"></span>
             </button>
 
             <!-- Fullscreen Toggle -->
             <button
               type="button"
               id="fullscreen-toggle-btn"
-              class="obs-trigger-btn inline-flex flex-col items-center justify-center gap-1 px-1 py-1 cursor-pointer"
+              class="chrome-icon-btn"
               aria-label="전체화면"
+              title="전체화면"
               aria-pressed="false"
               data-active="false"
             >
               <svg
-                class="w-4 h-4 shrink-0"
+                class="icon-enter w-4 h-4 shrink-0"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -301,7 +302,21 @@
                 <path d="M3 16v3a2 2 0 0 0 2 2h3"></path>
                 <path d="M16 21h3a2 2 0 0 0 2-2v-3"></path>
               </svg>
-              <span class="obs-trigger-indicator" aria-hidden="true"></span>
+              <svg
+                class="icon-exit w-4 h-4 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <polyline points="4 14 10 14 10 20"></polyline>
+                <polyline points="20 10 14 10 14 4"></polyline>
+                <line x1="14" y1="10" x2="21" y2="3"></line>
+                <line x1="3" y1="21" x2="10" y2="14"></line>
+              </svg>
             </button>
 
             <!-- Collapsible Weather Effect Test Tool Trigger -->
@@ -354,10 +369,10 @@
       aria-label="World Cities Real-Time Sky"
     ></div>
 
-    <!-- Zen Mode Restore Hint (fades in on mouse activity while UI is hidden) -->
-    <button type="button" id="zen-restore-btn" aria-label="UI 다시 표시 (H)">
-      <span id="zen-restore-label">UI 다시 표시 (H)</span>
-    </button>
+    <!-- Manual-hide hint: shown briefly after entering manual hide -->
+    <div id="manual-hide-hint" aria-hidden="true">
+      <span id="manual-hide-hint-label">화면 더블클릭으로 UI 표시</span>
+    </div>
 
     <noscript>
       <div
