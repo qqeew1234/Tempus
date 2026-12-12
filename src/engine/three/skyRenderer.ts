@@ -82,6 +82,7 @@ export class ThreeSkyRenderer {
   private lastDpr = 0;
   private paletteKey = '';
   private cloudOpacity = 0;
+  private cloudShade = 0;
   private mist = 0;
   private camX = 0;
   private camY = 0;
@@ -131,6 +132,13 @@ export class ThreeSkyRenderer {
       uWindOffset: { value: this.wind.windOffset },
       uWarpClock: { value: 0 },
       uWindNorm: { value: 0 },
+      uCloudShade: { value: 0 },
+      uCloudSeed: {
+        value: new Vector2(
+          (Date.now() % 100000) / 1000,
+          ((Date.now() % 100000) / 1000) * 1.71,
+        ),
+      },
       uMouseUv: { value: this.mouseUvSmooth },
       uMouseVel: { value: new Vector2(0, 0) },
       uMouseSpeed: { value: 0 },
@@ -297,7 +305,21 @@ export class ThreeSkyRenderer {
     // shared by clouds (via uniforms) and the weather particle systems.
     const wind = this.wind.update(dt, state.windSpeedMs, state.windDirectionDeg);
     uniforms.uWarpClock.value = wind.warpClock;
-    uniforms.uWindNorm.value = clamp01(wind.effectiveSpeed / 16);
+    uniforms.uWindNorm.value = clamp01(wind.visualSpeed / (Math.pow(0.5, 0.45) * 2.75));
+
+    // Heavy rain/storm banks darken their undersides.
+    const shadeTarget =
+      state.condition === 'thunderstorm'
+        ? 0.45
+        : state.condition === 'rain'
+          ? 0.3
+          : state.condition === 'fog'
+            ? 0.18
+            : state.condition === 'snow'
+              ? 0.12
+              : 0;
+    this.cloudShade += (shadeTarget - this.cloudShade) * Math.min(1, dt * 1.5);
+    uniforms.uCloudShade.value = this.cloudShade;
     (uniforms.uSunScreenDir.value as Vector2).set(
       this.sunDir.x,
       Math.max(this.sunDir.y, 0) * 0.75 + 0.12,

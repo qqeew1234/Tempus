@@ -24,6 +24,8 @@ export interface WindFrame {
   snowFallClock: number;
   /** Accumulated fog scroll clock. */
   fogClock: number;
+  /** Non-linearly compressed visual speed (cloud drift), ratio-capped. */
+  visualSpeed: number;
 }
 
 function clamp01(v: number): number {
@@ -55,21 +57,28 @@ export class WindSystem {
     this.gustClock += dt * freqMul;
     const [p0, p1, p2] = this.gustPhases;
     const raw =
-      0.55 * Math.sin(this.gustClock * 0.9 + p0) +
-      0.3 * Math.sin(this.gustClock * 1.7 + p1) +
-      0.15 * Math.sin(this.gustClock * 3.1 + p2);
+      0.55 * Math.sin(this.gustClock * 0.45 + p0) +
+      0.3 * Math.sin(this.gustClock * 0.9 + p1) +
+      0.15 * Math.sin(this.gustClock * 1.9 + p2);
     this.gustValue = Math.pow(clamp01(raw * 0.5 + 0.5), 1.5);
 
     const effectiveSpeed = this.smoothedSpeed * (1 + this.gustValue * 0.9);
+
+    // Visual drift speed is compressed (pow 0.45) and capped so storm winds
+    // never look more than ~2.75x faster than a calm 0.5 m/s drift.
+    const visualSpeed = Math.min(
+      Math.pow(Math.max(effectiveSpeed, 0.01), 0.45),
+      Math.pow(0.5, 0.45) * 2.75,
+    );
 
     // Integrate the wind offset (never uTime * speed in the shader).
     const dirRad = (windDirectionDeg * Math.PI) / 180;
     const dirX = Math.sin(dirRad);
     const dirY = Math.cos(dirRad) * 0.35;
-    this.windOffset.x += dirX * effectiveSpeed * dt * 0.0018;
-    this.windOffset.y += dirY * effectiveSpeed * dt * 0.0018;
+    this.windOffset.x += dirX * visualSpeed * dt * 0.0033;
+    this.windOffset.y += dirY * visualSpeed * dt * 0.0033;
 
-    this.warpClock += dt * (0.25 + effectiveSpeed * 0.45);
+    this.warpClock += dt * (0.25 + visualSpeed * 0.4);
     const rainGust = this.gustValue * clamp01(this.smoothedSpeed / 6);
     this.rainClock += dt * (1 + rainGust * 0.55);
     this.snowFallClock += dt * (1 - clamp01(effectiveSpeed / 18) * 0.3);
@@ -84,6 +93,7 @@ export class WindSystem {
       rainClock: this.rainClock,
       snowFallClock: this.snowFallClock,
       fogClock: this.fogClock,
+      visualSpeed,
     };
   }
 }

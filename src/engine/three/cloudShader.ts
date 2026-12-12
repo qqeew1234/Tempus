@@ -2,38 +2,59 @@ import { ShaderMaterial, type IUniform } from 'three';
 import { MOUSE_DISPLACE_GLSL, NOISE_GLSL } from './glslNoise';
 
 /**
- * Procedural FBM cloud layer: two parallax strata (fast low deck, slow high
- * veil) driven by live cloud cover and wind, with a sun/moon-lit silver
- * lining sampled from the density gradient toward the sun.
+ * Perspective cloud deck: screen rays are intersected with overhead cloud
+ * planes (cloudUV = rayDir.xz / (rayDir.y + horizonOffset)), so clouds
+ * overhead loom large while the deck compresses toward the horizon and
+ * melts into aerial haze. Lighting is a 2-tap directional sample (self-
+ * shadowing + Henyey-Greenstein forward scattering) — no volumetric
+ * raymarching, no domain-warp aurora. Low layer drifts at full visual
+ * wind speed, high veil at ~0.35x; forms evolve only gradually.
  */
 export const CLOUD_VERTEX_SHADER = /* glsl */ `
 varying vec2 vUv;
+varying vec3 vWorldDirection;
 
 void main() {
   vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec4 worldPos = modelMatrix * vec4(position, 1.0);
+  vWorldDirection = worldPos.xyz - cameraPosition;
+  gl_Position = projectionMatrix * viewMatrix * worldPos;
 }
 `;
 
 export const CLOUD_FRAGMENT_SHADER = /* glsl */ `
 varying vec2 vUv;
+varying vec3 vWorldDirection;
 
 uniform float uTime;
 uniform vec2 uResolution;
 uniform float uCloudCover;
 uniform float uOpacity;
 uniform float uSunAltitude;
-uniform vec2 uSunScreenDir;
+uniform vec3 uSunDirection;
+uniform vec3 uMoonDirection;
+uniform vec3 uPalette2;
+uniform vec3 uPalette3;
 uniform vec2 uWindOffset;
 uniform float uWarpClock;
-uniform float uWindNorm;
 uniform vec2 uMouse;
 uniform float uFlash;
 uniform vec2 uFlashPos;
+uniform float uCloudShade;
+uniform vec2 uCloudSeed;
 
 ${NOISE_GLSL}
 
 ${MOUSE_DISPLACE_GLSL}
+
+float cloudDensity(vec2 puv) {
+  // Slow internal morph only (condensation drift over tens of seconds);
+  // the deck itself translates rigidly with the accumulated wind offset.
+  vec2 morph = vec2(uWarpClock * 0.0035, uWarpClock * 0.0021);
+  float low = fbm(puv * 0.55 + uWindOffset * 1.4 + morph + uCloudSeed);
+  float high = fbm(puv * 1.35 + uWindOffset * 0.49 + vec2(3.7, 1.3) + uCloudSeed * 1.7);
+  return low * 0.72 + high * 0.42;
+}
 
 void main() {
   float alt = uSunAltitude;
@@ -43,37 +64,57 @@ void main() {
 
   float aspect = uResolution.x / max(uResolution.y, 1.0);
   vec2 duv = mouseDisplace(vUv);
-  vec2 cuv = duv * vec2(aspect, 1.0);
+  vec3 rayDir = normalize(vWorldDirection + vec3((duv - vUv) * 1.6, 0.0));
 
-  // Domain warping: stronger wind morphs the field faster and shears it
-  // horizontally so clouds churn instead of sliding like a static image.
-  vec2 warp = vec2(
-    vnoise(cuv * 1.7 + vec2(uWarpClock * 0.31, uWarpClock * 0.19)),
-    vnoise(cuv * 1.7 + vec2(5.2, 1.3) - vec2(uWarpClock * 0.27, uWarpClock * 0.29)));
-  vec2 wuv = cuv + (warp - 0.5) * mix(0.5, 1.6, uWindNorm);
-  wuv.x *= mix(1.0, 0.82, uWindNorm);
+  // Perspective projection onto the overhead cloud plane.
+  float horizonOffset = 0.08;
+  vec2 cloudUV = rayDir.xz / (max(rayDir.y, 0.0) + horizonOffset);
+  cloudUV += (uMouse * vec2(aspect, 1.0)) * 0.012;
 
-  // Low deck (fast, warped) + high veil (slow, ~0.35x), mouse-parallaxed.
-  // uWindOffset is CPU-integrated, so wind changes never jump the field.
-  float d1 = fbm(wuv * 2.4 + uWindOffset * 2.0 + vec2(0.0, uTime * 0.002) + uMouse * 0.010);
-  float d2 = fbm(cuv * 5.2 + uWindOffset * 0.7 + vec2(3.7, 1.3) - uMouse * 0.018);
-  float dens = d1 * 0.70 + d2 * 0.45;
-
+  float dens = cloudDensity(cloudUV);
   float thr = mix(0.92, 0.30, uCloudCover);
   float cov = smoothstep(thr, thr + 0.42, dens);
 
-  // Silver lining: density sampled toward the sun reveals lit edges.
-  float densSun = fbm((wuv + uSunScreenDir * 0.035) * 2.4 + uWindOffset * 2.0
-    + vec2(0.0, uTime * 0.002) + uMouse * 0.010);
-  float lining = clamp((densSun - dens) * 7.0, 0.0, 1.0) * cov;
+  // 2-tap directional lighting: sample toward the light (sun by day,
+  // moon by night) for self-shadowing and sun-facing highlights.
+  vec3 lightDir = alt > -1.0 ? normalize(uSunDirection) : normalize(uMoonDirection);
+  vec2 lightPlane = lightDir.xz;
+  float lpLen = length(lightPlane);
+  lightPlane = lpLen > 0.001 ? lightPlane / lpLen : vec2(0.0, 1.0);
+  float densLight = cloudDensity(cloudUV + lightPlane * 0.30);
+  float facing = clamp((dens - densLight) * 2.2, 0.0, 1.0);
+  float shadowed = clamp((densLight - dens) * 2.2, 0.0, 1.0);
 
-  vec3 shadowCol = mix(vec3(0.16, 0.19, 0.28), vec3(0.52, 0.56, 0.66), dayF);
-  vec3 litCol = mix(vec3(0.30, 0.35, 0.48), vec3(0.96, 0.98, 1.0), dayF);
-  vec3 base = mix(shadowCol, litCol, clamp(dens * 1.15, 0.0, 1.0));
+  // Henyey-Greenstein forward scattering toward the light source.
+  float mu = dot(rayDir, lightDir);
+  float g = 0.55;
+  float phase = (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * mu, 0.001), 1.5);
+  float forwardGlow = phase * 0.06;
+
+  vec3 shadowCol = mix(vec3(0.16, 0.19, 0.28), vec3(0.50, 0.54, 0.64), dayF);
+  shadowCol = mix(shadowCol, uPalette2 * 0.55, 0.35);
+  vec3 litCol = mix(vec3(0.30, 0.35, 0.48), vec3(1.0, 0.99, 0.96), dayF);
+  vec3 base = mix(shadowCol, litCol, clamp(facing * 0.9 + dens * 0.35 * (1.0 - shadowed), 0.0, 1.0));
+  // Heavy weather darkens the underside (rain/storm banks).
+  base *= 1.0 - uCloudShade * cov * (1.0 - facing);
+  base *= 1.0 - shadowed * 0.35;
 
   vec3 warm = mix(vec3(1.0, 0.38, 0.16), vec3(1.0, 0.72, 0.42), dayF);
-  vec3 col = base + lining
-    * (warm * duskF * 0.85 + vec3(0.50, 0.62, 0.88) * nightF * 0.55 + vec3(0.9) * dayF * 0.22);
+  vec3 col = base
+    + facing * (warm * duskF * 0.9 + vec3(0.9) * dayF * 0.22)
+    + forwardGlow * (warm * duskF * 1.2 + vec3(1.0) * dayF * 0.5);
+
+  // Night: clouds become dark silhouettes with only a faint moonlit rim
+  // on moon-facing edges — never self-lit.
+  vec3 nightCol = vec3(0.035, 0.045, 0.085)
+    + vec3(0.55, 0.66, 0.90) * facing * (0.10 + 0.25 * forwardGlow);
+  col = mix(col, nightCol, nightF * 0.88);
+
+  // Aerial perspective: melt into the horizon sky color near eye level,
+  // and fade out entirely for rays below the horizon.
+  vec3 horizonCol = mix(uPalette3, vec3(0.62, 0.76, 0.92), dayF);
+  horizonCol += warm * duskF * 0.25;
+  col = mix(horizonCol, col, smoothstep(0.0, 0.18, rayDir.y));
 
   // Sheet lightning glow inside the cloud bank.
   vec2 fuv = (duv - uFlashPos) * vec2(aspect, 1.0);
@@ -82,6 +123,7 @@ void main() {
 
   float a = cov * uOpacity;
   a *= mix(0.45, 1.0, smoothstep(0.0, 0.30, duv.y));
+  a *= smoothstep(-0.01, 0.12, rayDir.y);
   if (a < 0.003) discard;
 
   gl_FragColor = vec4(col, a);
@@ -100,16 +142,20 @@ export function createCloudMaterial(shared: Record<string, IUniform>): ShaderMat
       uCloudCover: shared.uCloudCover,
       uOpacity: shared.uOpacity,
       uSunAltitude: shared.uSunAltitude,
-      uSunScreenDir: shared.uSunScreenDir,
+      uSunDirection: shared.uSunDirection,
+      uMoonDirection: shared.uMoonDirection,
+      uPalette2: shared.uPalette2,
+      uPalette3: shared.uPalette3,
       uWindOffset: shared.uWindOffset,
       uWarpClock: shared.uWarpClock,
-      uWindNorm: shared.uWindNorm,
       uMouse: shared.uMouse,
       uFlash: shared.uFlash,
       uFlashPos: shared.uFlashPos,
       uMouseUv: shared.uMouseUv,
       uMouseVel: shared.uMouseVel,
       uMouseSpeed: shared.uMouseSpeed,
+      uCloudShade: shared.uCloudShade,
+      uCloudSeed: shared.uCloudSeed,
     },
     transparent: true,
     depthWrite: false,
