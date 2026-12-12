@@ -423,6 +423,78 @@ body[data-sky-tone='light'] .test-badge {
   background: rgba(255, 255, 255, 0.12);
 }
 
+/* Low-light mode: tri-state button (auto badge / on bright / off dim) */
+#lowlight-toggle-btn {
+  color: rgba(248, 250, 252, 0.45);
+  background: transparent;
+}
+
+#lowlight-toggle-btn[data-mode='auto'] {
+  color: rgba(248, 250, 252, 0.75);
+}
+
+#lowlight-toggle-btn[data-mode='on'],
+html[data-low-light='true'] #lowlight-toggle-btn[data-mode='auto'] {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.lowlight-auto-badge {
+  display: none;
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: var(--accent-glow);
+  color: #04101f;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+#lowlight-toggle-btn[data-mode='auto'] .lowlight-auto-badge {
+  display: block;
+}
+
+/* Dim layer over the sky only (below the HUD), stronger by day. */
+#lowlight-dim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: rgba(4, 6, 14, 0.32);
+  opacity: 0;
+  transition:
+    opacity 0.6s ease,
+    background-color 0.6s ease;
+}
+
+#lowlight-dim[data-tone='day'] {
+  background: rgba(6, 10, 20, 0.52);
+}
+
+html[data-low-light='true'] #lowlight-dim {
+  opacity: 1;
+}
+
+/* Soften clock/grid/header brightness while low-light is effective. */
+.hero-readable,
+#app-header {
+  transition: opacity 0.6s ease;
+}
+
+html[data-low-light='true'] .hero-readable,
+html[data-low-light='true'] #app-header {
+  opacity: 0.78;
+}
+
+/* Brand watermark sits a touch fainter under low-light. */
+html[data-low-light='true'] body[data-manual-hidden='true'] #app-brand,
+html[data-low-light='true'] body[data-idle-hidden='true'] #app-brand {
+  opacity: 0.2;
+}
+
 /* Share button: brief check icon + copied label above the button */
 #share-btn .icon-check {
   display: none;
@@ -825,6 +897,9 @@ body[data-idle-hidden='true'] * {
   #app-footer,
   #sky-phase-ticks,
   #manual-hide-hint,
+  #lowlight-dim,
+  .hero-readable,
+  #app-header,
   .chrome-icon-btn,
   .share-copied-label,
   #main-stage-content {

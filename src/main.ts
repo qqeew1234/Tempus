@@ -31,6 +31,9 @@ import { I18N, type Lang } from './ui/i18n';
 
 const STORAGE_LANG_KEY = 'tempus_lang_v1';
 const STORAGE_AUTOHIDE_KEY = 'tempus_autohide_v1';
+const STORAGE_LOW_LIGHT_KEY = 'tempus_lowlight_v1';
+
+type LowLightMode = 'auto' | 'on' | 'off';
 const WEATHER_REFRESH_MS = 10 * 60 * 1000;
 
 interface AppState {
@@ -40,6 +43,16 @@ interface AppState {
   weatherFailed: boolean;
   weatherOverride: WeatherOverride | null;
   keyframes: SkyKeyframe[];
+}
+
+function getInitialLowLightMode(): LowLightMode {
+  try {
+    const saved = localStorage.getItem(STORAGE_LOW_LIGHT_KEY);
+    if (saved === 'auto' || saved === 'on' || saved === 'off') return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'auto';
 }
 
 function getInitialAutoHideEnabled(): boolean {
@@ -74,7 +87,12 @@ function bootstrap(): void {
   const shareBtn = document.getElementById('share-btn');
   const shareCopiedLabelEl = document.getElementById('share-copied-label');
   const autohideToggleBtn = document.getElementById('autohide-toggle-btn');
+  const lowlightToggleBtn = document.getElementById('lowlight-toggle-btn');
+  const lowlightDimEl = document.getElementById('lowlight-dim');
+  const lowLightMq = window.matchMedia('(prefers-color-scheme: dark)');
   let autoHideEnabled = getInitialAutoHideEnabled();
+  let lowLightMode: LowLightMode = getInitialLowLightMode();
+  let lastDimTone = '';
 
   if (!canvasEl || !globeModalEl || !globeTriggerBtn || !testPanelEl || !testToggleBtn) {
     return;
@@ -230,6 +248,16 @@ function bootstrap(): void {
       const autoLabel = autoHideEnabled ? pack.autohideOnLabel : pack.autohideOffLabel;
       autohideToggleBtn.setAttribute('aria-label', autoLabel);
       autohideToggleBtn.setAttribute('title', autoLabel);
+    }
+    if (lowlightToggleBtn) {
+      const lowLabel =
+        lowLightMode === 'auto'
+          ? pack.lowlightAutoLabel
+          : lowLightMode === 'on'
+            ? pack.lowlightOnLabel
+            : pack.lowlightOffLabel;
+      lowlightToggleBtn.setAttribute('aria-label', lowLabel);
+      lowlightToggleBtn.setAttribute('title', lowLabel);
     }
     if (shareCopiedLabelEl) shareCopiedLabelEl.textContent = pack.shareCopiedLabel;
     if (manualHintLabelEl) manualHintLabelEl.textContent = pack.manualHideHintLabel;
@@ -399,6 +427,50 @@ function bootstrap(): void {
   );
   applyAutoHideState();
 
+  // Low-light: auto (follows OS dark mode) -> on -> off, persisted.
+  const applyLowLight = () => {
+    const effective =
+      lowLightMode === 'on' || (lowLightMode === 'auto' && lowLightMq.matches);
+    document.documentElement.dataset.lowLight = String(effective);
+    if (lowlightToggleBtn) {
+      lowlightToggleBtn.dataset.mode = lowLightMode;
+      lowlightToggleBtn.setAttribute('aria-pressed', String(effective));
+      const pack = I18N[state.lang];
+      const label =
+        lowLightMode === 'auto'
+          ? pack.lowlightAutoLabel
+          : lowLightMode === 'on'
+            ? pack.lowlightOnLabel
+            : pack.lowlightOffLabel;
+      lowlightToggleBtn.setAttribute('aria-label', label);
+      lowlightToggleBtn.setAttribute('title', label);
+    }
+  };
+  const onLowLightToggle = () => {
+    lowLightMode = lowLightMode === 'auto' ? 'on' : lowLightMode === 'on' ? 'off' : 'auto';
+    try {
+      localStorage.setItem(STORAGE_LOW_LIGHT_KEY, lowLightMode);
+    } catch {
+      // Ignore storage errors; the in-memory state still applies.
+    }
+    applyLowLight();
+  };
+  lowlightToggleBtn?.addEventListener('click', onLowLightToggle);
+  chromeCleanups.push(() =>
+    lowlightToggleBtn?.removeEventListener('click', onLowLightToggle),
+  );
+  const onLowLightSystemChange = () => {
+    if (lowLightMode === 'auto') applyLowLight();
+  };
+  if (typeof lowLightMq.addEventListener === 'function') {
+    lowLightMq.addEventListener('change', onLowLightSystemChange);
+    chromeCleanups.push(() => lowLightMq.removeEventListener('change', onLowLightSystemChange));
+  } else if (typeof lowLightMq.addListener === 'function') {
+    lowLightMq.addListener(onLowLightSystemChange);
+    chromeCleanups.push(() => lowLightMq.removeListener(onLowLightSystemChange));
+  }
+  applyLowLight();
+
   // Share: OS share sheet on touch devices with Web Share API, otherwise
   // copy the site URL with a brief check + label feedback on the button.
   let shareFeedbackTimer: number | undefined;
@@ -557,22 +629,31 @@ function bootstrap(): void {
         ? state.weather.label[state.lang]
         : I18N[state.lang].conditions[eff.condition];
 
+    // Sun altitude the shader shades with: preview-aware while ticking.
+    const shaderSunAltitude =
+      previewHourFloat !== null
+        ? estimateSunAltitudeDeg(
+            displayHourFloat,
+            state.weather?.sunriseHour ?? 6.78,
+            state.weather?.sunsetHour ?? 18.37,
+          )
+        : solarElev;
+
+    // Low-light dim strength bucket follows the shaded sun altitude.
+    const dimTone = shaderSunAltitude > 0 ? 'day' : 'night';
+    if (dimTone !== lastDimTone) {
+      lastDimTone = dimTone;
+      lowlightDimEl?.setAttribute('data-tone', dimTone);
+    }
+
     // Update Canvas
     canvasEngine.render(rawDt, {
       hourFloat: displayHourFloat,
       sunriseHour: state.weather?.sunriseHour ?? 6.78,
       sunsetHour: state.weather?.sunsetHour ?? 18.37,
       solarElevationDeg: solarElev,
-      // While previewing a phase tick, shade the sun for the preview hour
-      // (and let the renderer estimate its azimuth) instead of real time.
       shaderSunAltitudeDeg:
-        previewHourFloat !== null
-          ? estimateSunAltitudeDeg(
-              displayHourFloat,
-              state.weather?.sunriseHour ?? 6.78,
-              state.weather?.sunsetHour ?? 18.37,
-            )
-          : undefined,
+        previewHourFloat !== null ? shaderSunAltitude : undefined,
       sunAzimuthDeg:
         previewHourFloat !== null
           ? undefined
