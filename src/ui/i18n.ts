@@ -20,7 +20,6 @@ export interface I18nPack {
   testPanelTitle: string;
   testPanelSubtitle: string;
   testLiveBtn: string;
-  testIntensityLabel: string;
   testStrikeBtn: string;
   globeTitle: string;
   globeSubtitle: string;
@@ -50,7 +49,6 @@ export const I18N: Record<Lang, I18nPack> = {
     testPanelTitle: '기상 효과 테스트 도구',
     testPanelSubtitle: '하늘 시간대는 실시간으로 유지되며 기상 효과만 테스트합니다.',
     testLiveBtn: '실시간 복귀',
-    testIntensityLabel: '강도',
     testStrikeBtn: '번개 발생',
     globeTitle: '세계 주요 도시 실시간 관측',
     globeSubtitle: '도시 핀을 선택하면 해당 위치의 실시간 시각·하늘·날씨로 전환됩니다.',
@@ -96,7 +94,6 @@ export const I18N: Record<Lang, I18nPack> = {
     testPanelTitle: 'Weather Effect Test Tool',
     testPanelSubtitle: 'Sky time remains real-time; only weather effects are simulated.',
     testLiveBtn: 'Back to Live',
-    testIntensityLabel: 'Intensity',
     testStrikeBtn: 'Strike Bolt',
     globeTitle: 'Observe World Cities Live',
     globeSubtitle: 'Select a city pin to switch to its real-time local sky and weather.',

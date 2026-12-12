@@ -118,7 +118,6 @@ export class WeatherTestPanel {
       </div>
 
       <div class="mt-3 pt-3 border-t border-current/10 flex items-center justify-between gap-2">
-        <span class="text-[11px] ui-ink-muted shrink-0">${pack.testIntensityLabel}</span>
         <div class="flex items-center gap-1.5 flex-1">
           ${intensityButtons}
         </div>
