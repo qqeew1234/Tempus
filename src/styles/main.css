@@ -734,7 +734,7 @@ body[data-idle-hidden='true'] * {
    exactly a 12px gap to the trigger (the footer inset its trigger by py-3). */
 .weather-test-panel {
   bottom: 100%;
-  max-height: min(78vh, 640px);
+  max-height: min(94vh, calc(100vh - 140px));
   overflow-y: auto;
   overscroll-behavior: contain;
   /* Scrollable when the viewport is short, but never show a scrollbar. */
@@ -750,6 +750,34 @@ body[data-idle-hidden='true'] * {
 
 .weather-test-panel::-webkit-scrollbar {
   display: none;
+}
+
+/* Compact density so every control fits without scrolling on normal
+   viewports (content height stays under the panel's max-height). */
+.weather-test-panel {
+  padding: 12px 14px;
+}
+
+.weather-test-panel .mt-3 {
+  margin-top: 8px;
+}
+
+.weather-test-panel .pt-3 {
+  padding-top: 8px;
+}
+
+.weather-test-panel .test-chip-btn {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.weather-test-panel .test-strike-btn {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.weather-test-panel .test-section-label {
+  margin-bottom: 4px;
 }
 
 .test-panel-title {
