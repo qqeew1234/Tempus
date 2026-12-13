@@ -267,7 +267,8 @@ void main() {
 }
 `;
 
-// Foreground glass: sparse droplets with two slow runners + corner frost.
+// Foreground glass: lifecycle droplets (birth -> dwell -> slide -> despawn,
+// max 7 slots) + corner frost. No permanent static droplets.
 const GLASS_FRAGMENT = /* glsl */ `
 varying vec2 vUv;
 uniform float uTime;
@@ -278,71 +279,92 @@ uniform float uOvercast;
 
 ${NOISE_GLSL}
 
-float runnerAlpha(vec2 uv, float idx, float aspect) {
-  // ~9s cycle: a runner visibly travels ~0.15 UV in 2s, so consecutive
-  // frames show real downward motion.
-  float cyc = fract(uTime * 0.11 + idx * 0.47);
-  float seed = floor(uTime * 0.11 + idx * 0.47) * 7.13 + idx * 13.7;
-  float rx = fract(seed * 12.34) * 0.9 + 0.05;
-  float ry = 0.94 - cyc * 0.8;
-  // Surface-tension wobble: the head sways sideways as it accelerates down.
-  rx += sin(ry * 36.0 + uTime * 2.0 + idx * 7.0) * 0.0016;
-  vec2 rp = (uv - vec2(rx, ry)) * vec2(aspect, 1.0);
-  float rd = length(rp);
-  float body = (1.0 - smoothstep(0.002, 0.0055, rd)) * (1.0 - smoothstep(0.85, 1.0, cyc));
-  float trail = (1.0 - smoothstep(0.0, 0.0032, abs(rp.x)))
-    * smoothstep(0.0, 0.03, rp.y) * (1.0 - smoothstep(0.09, 0.17, rp.y))
-    * (1.0 - smoothstep(0.7, 1.0, cyc));
-  return body * 0.8 + trail * 0.32;
+float dropHash(float a, float b) {
+  return fract(sin(a * 127.1 + b * 311.7) * 43758.5453);
 }
 
-// Residual micro-droplets left along a runner's path: tiny beads scattered
-// in a narrow column behind the head that fade as the head moves on.
-float residualAlpha(vec2 uv, float idx, float aspect) {
-  float cyc = fract(uTime * 0.11 + idx * 0.47);
-  float seed = floor(uTime * 0.11 + idx * 0.47) * 7.13 + idx * 13.7;
-  float rx = fract(seed * 12.34) * 0.9 + 0.05;
-  float ry = 0.94 - cyc * 0.8;
-  vec2 g = uv * vec2(aspect, 1.0) * 26.0;
-  vec2 cell = floor(g);
-  vec2 f = fract(g);
-  float h = hash21(cell + idx * 19.7);
-  float h2 = hash21(cell + vec2(3.1, 7.7) + idx * 5.3);
-  vec2 cen = vec2(0.5) + (vec2(h2, fract(h2 * 7.31)) - 0.5) * 0.5;
-  float dd = length(f - cen);
-  float nearCol = 1.0 - smoothstep(0.004, 0.016, abs((uv.x - rx) * aspect));
-  float above = smoothstep(ry - 0.01, ry + 0.04, uv.y)
-    * (1.0 - smoothstep(ry + 0.30, ry + 0.55, uv.y));
-  float alive = (1.0 - smoothstep(0.55, 1.0, cyc)) * step(0.06, cyc);
-  float present = step(0.62, h);
-  return present * nearCol * above * alive * (1.0 - smoothstep(0.08, 0.34, dd));
+// One droplet's soft body + pinpoint specular + thin rim.
+float dropletShape(vec2 uv, float aspect, vec2 pos, float r) {
+  vec2 d = (uv - pos) * vec2(aspect, 1.0);
+  float dist = length(d);
+  float body = 1.0 - smoothstep(r * 0.55, r, dist);
+  float spec = 1.0 - smoothstep(0.0, r * 0.45, length(d - vec2(-r * 0.35, r * 0.35)));
+  float rim = smoothstep(r * 0.82, r, dist) * (1.0 - smoothstep(r, r * 1.12, dist));
+  return body * 0.20 + spec * 0.36 + rim * 0.12;
+}
+
+// Full lifecycle for one droplet slot, stateless from uTime:
+//   birth 0-0.15s (scale 0.2->1, opacity in) -> dwell under surface
+//   tension -> slide 1.6-3.0s with lateral zigzag, intermittent
+//   accel/decel and shrinking radius -> fade out and despawn.
+float lifecycleDrop(vec2 uv, float aspect, float slot) {
+  float period = 4.6 + dropHash(slot, 3.7) * 1.6;
+  float cyc = uTime / period + slot * 0.6180339;
+  float lt = fract(cyc) * period;
+  float cycIdx = floor(cyc);
+  float h1 = dropHash(slot, cycIdx);
+  float h2 = dropHash(slot + 11.0, cycIdx);
+  float h3 = dropHash(slot + 23.0, cycIdx);
+  float h4 = dropHash(slot + 37.0, cycIdx);
+  float x0 = 0.06 + h1 * 0.88;
+  float y0 = 0.55 + h2 * 0.40;
+  float dwellEnd = 0.7 + h3 * 0.6;
+  float slideDur = 1.6 + h4 * 1.4;
+  float travel = 0.38 + h2 * 0.30;
+
+  float p = clamp((lt - dwellEnd) / slideDur, 0.0, 1.0);
+  float pE = clamp(
+    p + sin(p * 18.85 + h3 * 40.0) * 0.035 * sin(3.14159 * p), 0.0, 1.0);
+  float zig = sin(p * 25.0 + h1 * 43.0) * 0.0045 * p;
+  vec2 pos = vec2(x0 + zig, y0 - pE * travel);
+
+  float appear = smoothstep(0.0, 0.15, lt);
+  float fade = 1.0 - smoothstep(period - 0.7, period - 0.12, lt);
+  float slideFade = 1.0 - smoothstep(0.78, 1.0, p) * step(0.001, p);
+  float env = appear * fade * slideFade;
+  if (env <= 0.001) return 0.0;
+
+  float scaleBirth = mix(0.2, 1.0, appear);
+  float shrink = 1.0 - 0.45 * pE;
+  float r = (0.010 + h3 * 0.007) * scaleBirth * shrink;
+  float alpha = dropletShape(uv, aspect, pos, r);
+
+  // Residual beads: 2 ghosts at path positions 0.35s / 0.7s ago, fading
+  // within ~1.4s (older = higher = more faded, so the trail evaporates
+  // top-down instead of leaving a straight bar).
+  if (p > 0.02) {
+    for (int k = 1; k <= 2; k++) {
+      float age = 0.35 * float(k);
+      float ltG = lt - age;
+      float pg = clamp((ltG - dwellEnd) / slideDur, 0.0, 1.0);
+      if (pg > 0.001 && ltG >= 0.0) {
+        float pgE = clamp(
+          pg + sin(pg * 18.85 + h3 * 40.0) * 0.035 * sin(3.14159 * pg), 0.0, 1.0);
+        float zigG = sin(pg * 25.0 + h1 * 43.0) * 0.0045 * pg;
+        vec2 posG = vec2(x0 + zigG, y0 - pgE * travel);
+        float rG = r * mix(0.5, 0.3, float(k)) * (1.0 - age * 0.35);
+        float fadeG = (1.0 - age / 1.4) * env;
+        alpha += dropletShape(uv, aspect, posG, max(rG, 0.0012)) * fadeG * 0.55;
+      }
+    }
+  }
+  return alpha * env;
 }
 
 void main() {
   float aspect = uResolution.x / max(uResolution.y, 1.0);
   vec2 cuv = vUv * vec2(aspect, 1.0);
-  // Small crisp droplets (~4-14px): dense cells, tight radii, a sharp rim
-  // and a pinpoint specular instead of a diffuse bokeh wash.
-  vec2 g = cuv * 13.0;
-  vec2 cell = floor(g);
-  vec2 f = fract(g);
-  float h = hash21(cell);
-  float h2 = hash21(cell + vec2(7.3, 3.1));
-  float h3 = hash21(cell + vec2(2.9, 9.4));
-  float present = step(0.93, h);
-  vec2 cen = vec2(0.5) + (vec2(h2, h3) - 0.5) * 0.45;
-  float rad = mix(0.08, 0.20, h3);
-  float dd = length(f - cen);
-  float drop = present * (1.0 - smoothstep(rad * 0.55, rad * 0.95, dd));
-  float spec = present * (1.0 - smoothstep(0.0, 0.055, length(f - cen - vec2(-0.07, 0.09))));
-  float rim = present * smoothstep(rad * 0.88, rad * 0.99, dd) * (1.0 - smoothstep(rad * 0.99, rad * 1.08, dd));
-
-  float runners =
-    runnerAlpha(vUv, 0.0, aspect) + runnerAlpha(vUv, 1.0, aspect) + runnerAlpha(vUv, 2.0, aspect)
-    + residualAlpha(vUv, 0.0, aspect) * 0.85
-    + residualAlpha(vUv, 1.0, aspect) * 0.85
-    + residualAlpha(vUv, 2.0, aspect) * 0.85;
-  float glassA = (drop * 0.18 + spec * 0.34 + rim * 0.08 + runners * 0.4) * uGlassIntensity;
+  // Max 7 lifecycle slots; at most ~7 droplets alive at once.
+  float drops = 0.0;
+  for (int i = 0; i < 7; i++) {
+    drops += lifecycleDrop(vUv, aspect, float(i));
+  }
+  // Clock zone (bottom-left hero readout): dim droplets to <=38% strength
+  // so text stays legible.
+  float czX = 1.0 - smoothstep(0.36, 0.52, vUv.x);
+  float czY = 1.0 - smoothstep(0.36, 0.52, vUv.y);
+  drops *= 1.0 - 0.62 * czX * czY;
+  float glassA = drops * uGlassIntensity;
 
   float cxL = 1.0 - smoothstep(0.0, 0.15, vUv.x);
   float cxR = smoothstep(0.85, 1.0, vUv.x);
@@ -361,7 +383,7 @@ void main() {
   vec3 col = mix(vec3(0.78, 0.88, 1.0), vec3(0.86, 0.93, 1.0), clamp(frost * 2.0, 0.0, 1.0));
   // Bright overcast glass: pale droplets vanish on a pale sky — deepen
   // toward slate so drops (and their runners) stay legible.
-  col = mix(col, vec3(0.40, 0.48, 0.60), uOvercast * 0.65 * (1.0 - clamp(frost * 2.0, 0.0, 1.0)));
+  col = mix(col, vec3(0.52, 0.60, 0.70), uOvercast * 0.6 * (1.0 - clamp(frost * 2.0, 0.0, 1.0)));
   gl_FragColor = vec4(col, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
