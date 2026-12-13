@@ -416,9 +416,13 @@ export class ThreeSkyRenderer {
           ? state.intensity === 'heavy'
             ? 0.65
             : 0.4
-          : state.condition === 'snow'
-            ? 0.15
-            : 0,
+          : state.condition === 'fog'
+            ? state.intensity === 'heavy'
+              ? 0.5
+              : 0.35
+            : state.condition === 'snow'
+              ? 0.15
+              : 0,
       this.phenom.storm * 0.65,
       this.phenom.dust * 0.5,
       this.phenom.blizzard * 0.35,

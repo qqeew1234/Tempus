@@ -86,6 +86,8 @@ void main() {
     * horizonBand * (0.30 + 0.70 * dayF);
   vec3 mie = pow(mu, 7.0) * vec3(1.0, 0.55, 0.26) * duskF * 0.55
     + pow(mu, 48.0) * vec3(1.0, 0.72, 0.42) * dayF * 0.38;
+  // Cloud deck dims both the sun glow and the disc (no sun through storm/fog).
+  mie *= 1.0 - uCloudCover * 0.55;
   vec3 zenith = mix(vec3(0.010, 0.018, 0.055), vec3(0.10, 0.33, 0.85), dayF);
   vec3 horizon = mix(vec3(0.045, 0.065, 0.125), vec3(0.62, 0.76, 0.92), dayF);
   vec3 phys = mix(horizon, zenith, pow(clamp(dir.y * 1.35 + 0.20, 0.0, 1.0), 0.85));
@@ -97,9 +99,14 @@ void main() {
   // Sun disc + halo.
   float sunVis = smoothstep(-1.6, 0.4, alt);
   float sunDisc = smoothstep(0.99930, 0.99960, muRaw);
-  float sunHalo = pow(mu, 260.0) * 1.1 + pow(mu, 18.0) * 0.30;
+  float sunHalo = pow(mu, 300.0) * 0.85 + pow(mu, 24.0) * 0.16;
   vec3 sunTint = mix(vec3(1.0, 0.55, 0.22), vec3(1.0, 0.93, 0.78), dayF);
-  col += sunTint * (sunDisc * 2.4 + sunHalo) * sunVis * (0.35 + 0.65 * max(dayF, duskF * 0.8));
+  float sunOcc = sunVis * (1.0 - uCloudCover * 0.90);
+  // The disc itself is occluded superlinearly: under a deck it must vanish
+  // into a soft bright patch, never a hard-edged white ball.
+  float discOcc = pow(max(1.0 - uCloudCover, 0.0), 1.5);
+  col += sunTint * (sunDisc * 1.9 * discOcc + sunHalo * sunOcc) * sunVis
+    * (0.35 + 0.65 * max(dayF, duskF * 0.8));
 
   // Moon disc with elliptical terminator from the real lunar phase.
   vec3 moonDir = normalize(uMoonDirection);
@@ -206,16 +213,19 @@ void main() {
     col += acol * band * (0.12 + 0.50 * rayShape) * uAurora * 0.22;
   }
 
-  // Rainbow: faint spectrum arc behind the clouds.
+  // Rainbow: one continuous spectrum arc (no separated stripes), centred
+  // low-right so the arc spans the upper sky and fades before the horizon.
   if (uRainbow > 0.001) {
-    vec2 rp = (duv - vec2(0.78, -0.28)) * vec2(aspect, 1.0);
+    vec2 rp = (duv - vec2(0.60, -0.48)) * vec2(aspect, 1.0);
     float rd = length(rp);
-    float bR = 1.0 - smoothstep(0.008, 0.032, abs(rd - 0.70));
-    float bG = 1.0 - smoothstep(0.008, 0.032, abs(rd - 0.63));
-    float bB = 1.0 - smoothstep(0.008, 0.032, abs(rd - 0.56));
-    float rAlpha = max(bR, max(bG, bB)) * uRainbow * 0.13
-      * (1.0 - uCloudCover * 0.45) * (0.35 + 0.65 * dayF);
-    col += vec3(bR, bG, bB) * rAlpha;
+    float band = smoothstep(0.83, 0.875, rd) * (1.0 - smoothstep(0.925, 0.985, rd));
+    float tt = clamp((rd - 0.83) / 0.14, 0.0, 1.0);
+    vec3 spectrum = mix(vec3(0.85, 0.25, 0.18), vec3(0.30, 0.75, 0.35), smoothstep(0.05, 0.45, tt));
+    spectrum = mix(spectrum, vec3(0.22, 0.38, 0.92), smoothstep(0.55, 0.98, tt));
+    float rAlpha = band * uRainbow * 0.30
+      * (1.0 - uCloudCover * 0.40) * (0.35 + 0.65 * dayF)
+      * smoothstep(0.02, 0.16, duv.y);
+    col += spectrum * rAlpha;
   }
 
   // Sheet lightning: localised glow at the strike origin + ambient lift.

@@ -51,9 +51,10 @@ float cloudDensity(vec2 puv) {
   // Slow internal morph only (condensation drift over tens of seconds);
   // the deck itself translates rigidly with the accumulated wind offset.
   vec2 morph = vec2(uWarpClock * 0.0035, uWarpClock * 0.0021);
-  float low = fbm(puv * 0.55 + uWindOffset * 1.4 + morph + uCloudSeed);
-  float high = fbm(puv * 1.35 + uWindOffset * 0.49 + vec2(3.7, 1.3) + uCloudSeed * 1.7);
-  return low * 0.72 + high * 0.42;
+  float low = fbm(puv * 0.72 + uWindOffset * 1.4 + morph + uCloudSeed);
+  float mid = fbm(puv * 1.9 + uWindOffset * 0.9 + vec2(1.9, 4.2) + uCloudSeed * 1.3);
+  float high = fbm(puv * 3.4 + uWindOffset * 0.49 + vec2(3.7, 1.3) + uCloudSeed * 1.7);
+  return low * 0.62 + mid * 0.34 + high * 0.20;
 }
 
 void main() {
@@ -67,13 +68,13 @@ void main() {
   vec3 rayDir = normalize(vWorldDirection + vec3((duv - vUv) * 1.6, 0.0));
 
   // Perspective projection onto the overhead cloud plane.
-  float horizonOffset = 0.08;
+  float horizonOffset = 0.13;
   vec2 cloudUV = rayDir.xz / (max(rayDir.y, 0.0) + horizonOffset);
   cloudUV += (uMouse * vec2(aspect, 1.0)) * 0.012;
 
   float dens = cloudDensity(cloudUV);
   float thr = mix(0.92, 0.30, uCloudCover);
-  float cov = smoothstep(thr, thr + 0.42, dens);
+  float cov = smoothstep(thr, thr + 0.30, dens);
 
   // 2-tap directional lighting: sample toward the light (sun by day,
   // moon by night) for self-shadowing and sun-facing highlights.

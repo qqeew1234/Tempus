@@ -84,7 +84,7 @@ void main() {
   }
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   float dist = max(-mv.z, 1.0);
-  gl_PointSize = clamp((22.0 * aScale) * (12.0 / dist) * (1.0 + uGustAmt * 0.5) * (1.0 - uHailMix * 0.4) * uPixelRatio, 5.0 * uPixelRatio, 40.0 * uPixelRatio);
+  gl_PointSize = clamp((22.0 * aScale) * (12.0 / dist) * (1.0 + uGustAmt * 0.5) * (1.0 - uHailMix * 0.55) * uPixelRatio, 4.0 * uPixelRatio, 40.0 * uPixelRatio);
   // Half-width of the streak in point-coord units (~0.75 device px), so the
   // rendered line stays ~1.5px thick at any point size / DPI.
   vHalfW = clamp((0.75 * uPixelRatio) / max(gl_PointSize, 1.0), 0.01, 0.45);
@@ -219,7 +219,7 @@ void main() {
   float mFall = (1.0 - smoothstep(0.0, 0.16, mDist)) * uMouseSpeed;
   dens *= 1.0 - mFall * 0.22;
   float shape = smoothstep(0.32, 0.72, dens);
-  float vertical = pow(clamp(1.0 - duv.y, 0.0, 1.0), 1.6);
+  float vertical = pow(clamp(1.0 - duv.y, 0.0, 1.0), 1.35);
   float edges = smoothstep(0.0, 0.18, duv.x) * (1.0 - smoothstep(0.82, 1.0, duv.x));
   float a = shape * vertical * edges * uAlpha * 0.85;
   if (a < 0.003) discard;
@@ -280,8 +280,8 @@ float runnerAlpha(vec2 uv, float idx, float aspect) {
   float ry = 0.94 - cyc * 0.8;
   vec2 rp = (uv - vec2(rx, ry)) * vec2(aspect, 1.0);
   float rd = length(rp);
-  float body = (1.0 - smoothstep(0.004, 0.010, rd)) * (1.0 - smoothstep(0.85, 1.0, cyc));
-  float trail = (1.0 - smoothstep(0.0, 0.005, abs(rp.x)))
+  float body = (1.0 - smoothstep(0.002, 0.0055, rd)) * (1.0 - smoothstep(0.85, 1.0, cyc));
+  float trail = (1.0 - smoothstep(0.0, 0.0032, abs(rp.x)))
     * smoothstep(0.0, 0.03, rp.y) * (1.0 - smoothstep(0.09, 0.17, rp.y))
     * (1.0 - smoothstep(0.7, 1.0, cyc));
   return body * 0.8 + trail * 0.18;
@@ -290,33 +290,36 @@ float runnerAlpha(vec2 uv, float idx, float aspect) {
 void main() {
   float aspect = uResolution.x / max(uResolution.y, 1.0);
   vec2 cuv = vUv * vec2(aspect, 1.0);
-  vec2 g = cuv * 7.0;
+  // Small crisp droplets (~4-14px): dense cells, tight radii, a sharp rim
+  // and a pinpoint specular instead of a diffuse bokeh wash.
+  vec2 g = cuv * 13.0;
   vec2 cell = floor(g);
   vec2 f = fract(g);
   float h = hash21(cell);
   float h2 = hash21(cell + vec2(7.3, 3.1));
   float h3 = hash21(cell + vec2(2.9, 9.4));
-  float present = step(0.90, h);
+  float present = step(0.93, h);
   vec2 cen = vec2(0.5) + (vec2(h2, h3) - 0.5) * 0.45;
-  float rad = mix(0.07, 0.17, h3);
+  float rad = mix(0.08, 0.20, h3);
   float dd = length(f - cen);
-  float drop = present * (1.0 - smoothstep(rad * 0.7, rad, dd));
-  float spec = present * (1.0 - smoothstep(0.0, 0.10, length(f - cen - vec2(-0.08, -0.08))));
-  float rim = present * smoothstep(rad * 0.82, rad, dd) * (1.0 - smoothstep(rad, rad * 1.18, dd));
+  float drop = present * (1.0 - smoothstep(rad * 0.55, rad * 0.95, dd));
+  float spec = present * (1.0 - smoothstep(0.0, 0.055, length(f - cen - vec2(-0.07, 0.09))));
+  float rim = present * smoothstep(rad * 0.88, rad * 0.99, dd) * (1.0 - smoothstep(rad * 0.99, rad * 1.08, dd));
 
   float runners = runnerAlpha(vUv, 0.0, aspect) + runnerAlpha(vUv, 1.0, aspect);
-  float glassA = (drop * 0.22 + spec * 0.30 + rim * 0.12 + runners * 0.4) * uGlassIntensity;
+  float glassA = (drop * 0.18 + spec * 0.34 + rim * 0.08 + runners * 0.4) * uGlassIntensity;
 
-  float cxL = 1.0 - smoothstep(0.0, 0.18, vUv.x);
-  float cxR = smoothstep(0.82, 1.0, vUv.x);
-  float cyB = 1.0 - smoothstep(0.0, 0.18, vUv.y);
-  float cyT = smoothstep(0.82, 1.0, vUv.y);
+  float cxL = 1.0 - smoothstep(0.0, 0.15, vUv.x);
+  float cxR = smoothstep(0.85, 1.0, vUv.x);
+  float cyB = 1.0 - smoothstep(0.0, 0.15, vUv.y);
+  float cyT = smoothstep(0.85, 1.0, vUv.y);
   float corners = clamp(cxL * cyB + cxR * cyB + cxL * cyT + cxR * cyT, 0.0, 1.0);
   vec2 logoD = (vUv - vec2(0.08, 0.93)) * vec2(aspect, 1.0);
   corners *= smoothstep(0.10, 0.22, length(logoD));
   float cryst = fbm(cuv * 22.0);
-  float frost = smoothstep(0.34, 0.62, cryst) * corners;
-  float frostA = frost * uFrostIntensity * 0.26;
+  // Every corner gets a faint base veil; crystalline patches build on it.
+  float frost = corners * mix(0.30, 1.0, smoothstep(0.28, 0.58, cryst));
+  float frostA = frost * uFrostIntensity * 0.36;
 
   float a = clamp(glassA + frostA, 0.0, 1.0);
   if (a < 0.004) discard;
@@ -561,7 +564,7 @@ export class WeatherSystem {
 
   /** Frustum sizes (world units) at the fog and bolt planes, for layout. */
   public setLayout(fogWidth: number, fogHeight: number, boltWidth: number, boltHeight: number): void {
-    this.fogMesh.scale.set(fogWidth * 1.25, fogHeight * 0.62, 1);
+    this.fogMesh.scale.set(fogWidth * 1.25, fogHeight * 0.74, 1);
     this.fogMesh.position.set(0, -fogHeight * 0.19, -7);
     this.boltWidth = boltWidth;
     this.boltHeight = boltHeight;
