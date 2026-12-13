@@ -296,6 +296,28 @@ float runnerAlpha(vec2 uv, float idx, float aspect) {
   return body * 0.8 + trail * 0.32;
 }
 
+// Residual micro-droplets left along a runner's path: tiny beads scattered
+// in a narrow column behind the head that fade as the head moves on.
+float residualAlpha(vec2 uv, float idx, float aspect) {
+  float cyc = fract(uTime * 0.11 + idx * 0.47);
+  float seed = floor(uTime * 0.11 + idx * 0.47) * 7.13 + idx * 13.7;
+  float rx = fract(seed * 12.34) * 0.9 + 0.05;
+  float ry = 0.94 - cyc * 0.8;
+  vec2 g = uv * vec2(aspect, 1.0) * 26.0;
+  vec2 cell = floor(g);
+  vec2 f = fract(g);
+  float h = hash21(cell + idx * 19.7);
+  float h2 = hash21(cell + vec2(3.1, 7.7) + idx * 5.3);
+  vec2 cen = vec2(0.5) + (vec2(h2, fract(h2 * 7.31)) - 0.5) * 0.5;
+  float dd = length(f - cen);
+  float nearCol = 1.0 - smoothstep(0.004, 0.016, abs((uv.x - rx) * aspect));
+  float above = smoothstep(ry - 0.01, ry + 0.04, uv.y)
+    * (1.0 - smoothstep(ry + 0.30, ry + 0.55, uv.y));
+  float alive = (1.0 - smoothstep(0.55, 1.0, cyc)) * step(0.06, cyc);
+  float present = step(0.62, h);
+  return present * nearCol * above * alive * (1.0 - smoothstep(0.08, 0.34, dd));
+}
+
 void main() {
   float aspect = uResolution.x / max(uResolution.y, 1.0);
   vec2 cuv = vUv * vec2(aspect, 1.0);
@@ -316,7 +338,10 @@ void main() {
   float rim = present * smoothstep(rad * 0.88, rad * 0.99, dd) * (1.0 - smoothstep(rad * 0.99, rad * 1.08, dd));
 
   float runners =
-    runnerAlpha(vUv, 0.0, aspect) + runnerAlpha(vUv, 1.0, aspect) + runnerAlpha(vUv, 2.0, aspect);
+    runnerAlpha(vUv, 0.0, aspect) + runnerAlpha(vUv, 1.0, aspect) + runnerAlpha(vUv, 2.0, aspect)
+    + residualAlpha(vUv, 0.0, aspect) * 0.85
+    + residualAlpha(vUv, 1.0, aspect) * 0.85
+    + residualAlpha(vUv, 2.0, aspect) * 0.85;
   float glassA = (drop * 0.18 + spec * 0.34 + rim * 0.08 + runners * 0.4) * uGlassIntensity;
 
   float cxL = 1.0 - smoothstep(0.0, 0.15, vUv.x);

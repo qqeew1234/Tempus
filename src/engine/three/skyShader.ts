@@ -109,6 +109,15 @@ void main() {
     col = mix(col, slate, uOvercast * 0.72);
   }
 
+  // Heat shimmer luminance bands in the lowest sky strip: rising hot-air
+  // columns modulate brightness in moving vertical bands so the shimmer
+  // reads even against a featureless clear gradient.
+  if (uHeatHaze > 0.001) {
+    float heatBand = (1.0 - smoothstep(0.0, 0.18, duv.y)) * uHeatHaze;
+    col *= 1.0 + sin(duv.x * 220.0 + uTime * 7.0) * 0.07 * heatBand;
+    col *= 1.0 + sin(duv.x * 57.0 - uTime * 3.1) * 0.04 * heatBand;
+  }
+
   // Sun disc + halo.
   float sunVis = smoothstep(-1.6, 0.4, alt);
   float sunDisc = smoothstep(0.99930, 0.99960, muRaw);
