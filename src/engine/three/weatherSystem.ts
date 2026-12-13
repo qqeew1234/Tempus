@@ -97,6 +97,7 @@ void main() {
 const RAIN_FRAGMENT = /* glsl */ `
 uniform float uAlpha;
 uniform float uHailMix;
+uniform float uOvercast;
 varying float vAlpha;
 varying float vSlant;
 varying float vHalfW;
@@ -107,9 +108,12 @@ void main() {
   float d = abs((pc.x - 0.5) + (pc.y - 0.5) * slant) / sqrt(1.0 + slant * slant);
   float column = 1.0 - smoothstep(vHalfW * 0.35, vHalfW, d);
   float yFade = pow(max(sin(3.14159 * pc.y), 0.0), 1.5);
-  float a = column * yFade * vAlpha * uAlpha * 0.32 * (1.0 + uHailMix * 0.5);
+  float a = column * yFade * vAlpha * uAlpha * 0.32 * (1.0 + uHailMix * 0.5) * (1.0 + uOvercast * 0.8);
   if (a < 0.003) discard;
   vec3 colr = mix(vec3(0.72, 0.82, 0.98), vec3(0.96, 0.98, 1.0), uHailMix);
+  // On bright overcast backgrounds near-white streaks vanish; shift toward
+  // a darker slate/silver so the rain stays legible.
+  colr = mix(colr, vec3(0.30, 0.36, 0.46), uOvercast * 0.8);
   gl_FragColor = vec4(colr, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -270,21 +274,26 @@ uniform float uTime;
 uniform vec2 uResolution;
 uniform float uGlassIntensity;
 uniform float uFrostIntensity;
+uniform float uOvercast;
 
 ${NOISE_GLSL}
 
 float runnerAlpha(vec2 uv, float idx, float aspect) {
-  float cyc = fract(uTime * 0.03 + idx * 0.47);
-  float seed = floor(uTime * 0.03 + idx * 0.47) * 7.13 + idx * 13.7;
+  // ~9s cycle: a runner visibly travels ~0.15 UV in 2s, so consecutive
+  // frames show real downward motion.
+  float cyc = fract(uTime * 0.11 + idx * 0.47);
+  float seed = floor(uTime * 0.11 + idx * 0.47) * 7.13 + idx * 13.7;
   float rx = fract(seed * 12.34) * 0.9 + 0.05;
   float ry = 0.94 - cyc * 0.8;
+  // Surface-tension wobble: the head sways sideways as it accelerates down.
+  rx += sin(ry * 36.0 + uTime * 2.0 + idx * 7.0) * 0.0016;
   vec2 rp = (uv - vec2(rx, ry)) * vec2(aspect, 1.0);
   float rd = length(rp);
   float body = (1.0 - smoothstep(0.002, 0.0055, rd)) * (1.0 - smoothstep(0.85, 1.0, cyc));
   float trail = (1.0 - smoothstep(0.0, 0.0032, abs(rp.x)))
     * smoothstep(0.0, 0.03, rp.y) * (1.0 - smoothstep(0.09, 0.17, rp.y))
     * (1.0 - smoothstep(0.7, 1.0, cyc));
-  return body * 0.8 + trail * 0.18;
+  return body * 0.8 + trail * 0.32;
 }
 
 void main() {
@@ -306,7 +315,8 @@ void main() {
   float spec = present * (1.0 - smoothstep(0.0, 0.055, length(f - cen - vec2(-0.07, 0.09))));
   float rim = present * smoothstep(rad * 0.88, rad * 0.99, dd) * (1.0 - smoothstep(rad * 0.99, rad * 1.08, dd));
 
-  float runners = runnerAlpha(vUv, 0.0, aspect) + runnerAlpha(vUv, 1.0, aspect);
+  float runners =
+    runnerAlpha(vUv, 0.0, aspect) + runnerAlpha(vUv, 1.0, aspect) + runnerAlpha(vUv, 2.0, aspect);
   float glassA = (drop * 0.18 + spec * 0.34 + rim * 0.08 + runners * 0.4) * uGlassIntensity;
 
   float cxL = 1.0 - smoothstep(0.0, 0.15, vUv.x);
@@ -318,12 +328,15 @@ void main() {
   corners *= smoothstep(0.10, 0.22, length(logoD));
   float cryst = fbm(cuv * 22.0);
   // Every corner gets a faint base veil; crystalline patches build on it.
-  float frost = corners * mix(0.30, 1.0, smoothstep(0.28, 0.58, cryst));
-  float frostA = frost * uFrostIntensity * 0.36;
+  float frost = corners * mix(0.38, 1.0, smoothstep(0.28, 0.58, cryst));
+  float frostA = frost * uFrostIntensity * 0.44;
 
-  float a = clamp(glassA + frostA, 0.0, 1.0);
+  float a = clamp((glassA + frostA) * (1.0 + uOvercast * 0.3), 0.0, 1.0);
   if (a < 0.004) discard;
   vec3 col = mix(vec3(0.78, 0.88, 1.0), vec3(0.86, 0.93, 1.0), clamp(frost * 2.0, 0.0, 1.0));
+  // Bright overcast glass: pale droplets vanish on a pale sky — deepen
+  // toward slate so drops (and their runners) stay legible.
+  col = mix(col, vec3(0.40, 0.48, 0.60), uOvercast * 0.65 * (1.0 - clamp(frost * 2.0, 0.0, 1.0)));
   gl_FragColor = vec4(col, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -389,6 +402,7 @@ export class WeatherSystem {
         uRainClock: { value: 0 },
         uGustAmt: { value: 0 },
         uHailMix: { value: 0 },
+        uOvercast: shared.uOvercast,
         uWindSlant: { value: 0.2 },
         uPixelRatio: shared.uPixelRatio,
         uAlpha: { value: 0 },
@@ -519,6 +533,7 @@ export class WeatherSystem {
         uResolution: shared.uResolution,
         uGlassIntensity: shared.uGlassIntensity,
         uFrostIntensity: shared.uFrostIntensity,
+        uOvercast: shared.uOvercast,
       },
       transparent: true,
       depthWrite: false,

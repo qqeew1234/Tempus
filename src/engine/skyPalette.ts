@@ -249,9 +249,47 @@ export function getAnchoredKeyframes(
   }));
 }
 
+/**
+ * Overcast factor (0..1) for a condition/intensity/cloud-cover combination:
+ * how much the sky should grey out and the sun/moon should be occluded.
+ * Shared by the palette tint, the sky/cloud shaders and the rain slate.
+ */
+export function overcastFor(
+  condition: WeatherCondition,
+  intensity: WeatherIntensity,
+  cloudCover: number,
+): number {
+  const cover = clamp(cloudCover / 100, 0, 1);
+  const byIntensity = (light: number, moderate: number, heavy: number) =>
+    intensity === 'heavy' ? heavy : intensity === 'moderate' ? moderate : light;
+  switch (condition) {
+    case 'clear':
+      // Driven purely by the cloud-cover slider (default cover stays ~0).
+      return clamp((cover - 0.15) / 0.85, 0, 1) * 0.85;
+    case 'cloudy':
+      return clamp(Math.max(byIntensity(0.25, 0.55, 0.85), cover), 0, 1);
+    case 'fog':
+      return clamp(Math.max(byIntensity(0.65, 0.75, 0.85), cover * 0.9), 0, 1);
+    case 'rain':
+    case 'snow':
+      return clamp(Math.max(byIntensity(0.6, 0.8, 0.95), cover), 0, 1);
+    case 'thunderstorm':
+      return clamp(Math.max(byIntensity(0.9, 0.95, 1.0), cover), 0, 1);
+  }
+}
+
+/** Daytime overcast slate targets per stop (zenith → horizon). */
+const OVERCAST_SLATE: readonly RGB[] = [
+  [71, 85, 105],
+  [100, 116, 139],
+  [148, 163, 184],
+  [203, 213, 225],
+];
+const OVERCAST_WEIGHTS = [0.92, 0.88, 0.8, 0.72] as const;
+
 function applyWeatherTint(stops: [RGB, RGB, RGB, RGB], mod?: WeatherAtmosphereMod): [RGB, RGB, RGB, RGB] {
   if (!mod || mod.condition === 'clear') {
-    if (!mod || mod.cloudCover < 30) return stops;
+    if (!mod || mod.cloudCover < 15) return stops;
   }
 
   const intensityScale = mod.intensity === 'heavy' ? 1.0 : mod.intensity === 'moderate' ? 0.72 : 0.45;
@@ -305,7 +343,8 @@ function applyWeatherTint(stops: [RGB, RGB, RGB, RGB], mod?: WeatherAtmosphereMo
     }
   }
 
-  return stops.map((rgb) => {
+  const oc = overcastFor(mod.condition, mod.intensity, mod.cloudCover);
+  const tinted = stops.map((rgb) => {
     const gray = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
     let r = lerp(rgb[0], gray, desaturate);
     let g = lerp(rgb[1], gray, desaturate);
@@ -320,6 +359,26 @@ function applyWeatherTint(stops: [RGB, RGB, RGB, RGB], mod?: WeatherAtmosphereMo
       clamp(Math.round(r * mul), 0, 255),
       clamp(Math.round(g * mul), 0, 255),
       clamp(Math.round(b * mul), 0, 255),
+    ] as RGB;
+  }) as [RGB, RGB, RGB, RGB];
+
+  if (oc <= 0.001) return tinted;
+  // Grey the whole ramp toward the overcast slate. Targets scale with the
+  // ramp's overall dayness (brightest stop) so a daytime ramp keeps the
+  // full slate range (dark zenith → pale horizon) while night ramps stay
+  // proportionally dim instead of washing out.
+  const maxLum = Math.max(
+    ...tinted.map((rgb) => 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]),
+  );
+  const dayness = clamp(maxLum / 180, 0, 1);
+  const nightScale = 0.3 + 0.7 * dayness;
+  return tinted.map((rgb, i) => {
+    const slate = OVERCAST_SLATE[i] ?? tint;
+    const w = oc * (OVERCAST_WEIGHTS[i] ?? 0.8);
+    return [
+      clamp(Math.round(lerp(rgb[0], slate[0] * nightScale, w)), 0, 255),
+      clamp(Math.round(lerp(rgb[1], slate[1] * nightScale, w)), 0, 255),
+      clamp(Math.round(lerp(rgb[2], slate[2] * nightScale, w)), 0, 255),
     ] as RGB;
   }) as [RGB, RGB, RGB, RGB];
 }
@@ -397,7 +456,12 @@ export function interpolateSky(
     relativeLuminance(stops[1]) * 0.3 +
     relativeLuminance(stops[2]) * 0.3 +
     relativeLuminance(stops[3]) * 0.2;
-  const tone: 'light' | 'dark' = avgLum > 0.34 ? 'light' : 'dark';
+  // Overcast ramps sit in the mid-luminance band; bias toward dark ink so
+  // text over the pale horizon slate stays readable.
+  const ocTone = weatherMod
+    ? overcastFor(weatherMod.condition, weatherMod.intensity, weatherMod.cloudCover)
+    : 0;
+  const tone: 'light' | 'dark' = avgLum > 0.34 - ocTone * 0.12 ? 'light' : 'dark';
 
   const lightRgb: RGB = isDay
     ? [255, 244, 214]

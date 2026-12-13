@@ -46,6 +46,14 @@ export interface I18nPack {
   presetHeat: string;
   presetFrost: string;
   glassToggleLabel: string;
+  timeSectionLabel: string;
+  cloudSectionLabel: string;
+  tempSectionLabel: string;
+  timePresetDawn: string;
+  timePresetSunrise: string;
+  timePresetNoon: string;
+  timePresetSunset: string;
+  timePresetMidnight: string;
   shareCopiedLabel: string;
   shareText: (phaseName: string, conditionLabel: string) => string;
   manualHideHintLabel: string;
@@ -100,6 +108,14 @@ export const I18N: Record<Lang, I18nPack> = {
     presetHeat: '폭염',
     presetFrost: '혹한',
     glassToggleLabel: '유리창 빗방울',
+    timeSectionLabel: '시간대 시뮬레이션',
+    cloudSectionLabel: '운량 / 흐림도',
+    tempSectionLabel: '기온',
+    timePresetDawn: '새벽',
+    timePresetSunrise: '일출',
+    timePresetNoon: '정오',
+    timePresetSunset: '일몰',
+    timePresetMidnight: '심야',
     shareCopiedLabel: '링크 복사됨',
     shareText: (phaseName, conditionLabel) =>
       `${phaseName} 하늘 · ${conditionLabel} 날씨 — 실시간 월페이퍼 TEMPUS`,
@@ -164,6 +180,14 @@ export const I18N: Record<Lang, I18nPack> = {
     presetHeat: 'Heat haze',
     presetFrost: 'Deep freeze',
     glassToggleLabel: 'Rain on glass',
+    timeSectionLabel: 'Time of day',
+    cloudSectionLabel: 'Cloud cover / overcast',
+    tempSectionLabel: 'Temperature',
+    timePresetDawn: 'Dawn',
+    timePresetSunrise: 'Sunrise',
+    timePresetNoon: 'Noon',
+    timePresetSunset: 'Sunset',
+    timePresetMidnight: 'Midnight',
     shareCopiedLabel: 'Link copied',
     shareText: (phaseName, conditionLabel) =>
       `${phaseName} sky · ${conditionLabel} — realtime wallpaper by TEMPUS`,

@@ -45,6 +45,7 @@ uniform float uAurora;
 uniform float uDust;
 uniform float uRainbow;
 uniform float uHeatHaze;
+uniform float uOvercast;
 
 ${NOISE_GLSL}
 
@@ -62,7 +63,7 @@ void main() {
   vec2 duv = mouseDisplace(vUv);
   // Heat shimmer only in the lowest band (below the clock/dashboard area
   // of interest the DOM text itself is never distorted — canvas only).
-  duv.y += sin(duv.x * 140.0 + uTime * 5.0) * 0.0012 * uHeatHaze
+  duv.y += sin(duv.x * 140.0 + uTime * 5.0) * 0.0024 * uHeatHaze
     * (1.0 - smoothstep(0.0, 0.20, duv.y));
   vec3 dir = normalize(vWorldDirection + vec3((duv - vUv) * 1.6, 0.0));
   float alt = uSunAltitude;
@@ -88,6 +89,7 @@ void main() {
     + pow(mu, 48.0) * vec3(1.0, 0.72, 0.42) * dayF * 0.38;
   // Cloud deck dims both the sun glow and the disc (no sun through storm/fog).
   mie *= 1.0 - uCloudCover * 0.55;
+  mie *= 1.0 - uOvercast * 0.6;
   vec3 zenith = mix(vec3(0.010, 0.018, 0.055), vec3(0.10, 0.33, 0.85), dayF);
   vec3 horizon = mix(vec3(0.045, 0.065, 0.125), vec3(0.62, 0.76, 0.92), dayF);
   vec3 phys = mix(horizon, zenith, pow(clamp(dir.y * 1.35 + 0.20, 0.0, 1.0), 0.85));
@@ -96,6 +98,17 @@ void main() {
   vec3 col = mix(pal, phys, 0.48);
   col = mix(col, uPalette3 * 0.72, 1.0 - smoothstep(-0.28, 0.03, dir.y));
 
+  // Overcast slate ramp: heavy cloud cover greys the whole sky toward a
+  // cool slate (zenith #475569 → horizon #CBD5E1 by day; dimmer at night),
+  // so no clear blue survives under rain/storm/fog.
+  if (uOvercast > 0.001) {
+    vec3 slateZen = mix(vec3(0.10, 0.13, 0.20), vec3(0.278, 0.333, 0.412), dayF);
+    vec3 slateHor = mix(vec3(0.24, 0.28, 0.36), vec3(0.796, 0.835, 0.882), dayF);
+    float hMix = pow(clamp(dir.y * 1.35 + 0.20, 0.0, 1.0), 0.85);
+    vec3 slate = mix(slateHor, slateZen, hMix);
+    col = mix(col, slate, uOvercast * 0.72);
+  }
+
   // Sun disc + halo.
   float sunVis = smoothstep(-1.6, 0.4, alt);
   float sunDisc = smoothstep(0.99930, 0.99960, muRaw);
@@ -103,9 +116,13 @@ void main() {
   vec3 sunTint = mix(vec3(1.0, 0.55, 0.22), vec3(1.0, 0.93, 0.78), dayF);
   float sunOcc = sunVis * (1.0 - uCloudCover * 0.90);
   // The disc itself is occluded superlinearly: under a deck it must vanish
-  // into a soft bright patch, never a hard-edged white ball.
+  // into a soft bright patch, never a hard-edged white ball. Past the
+  // overcast threshold the disc is gone entirely; only a faint indirect
+  // glow around the sun's position remains.
   float discOcc = pow(max(1.0 - uCloudCover, 0.0), 1.5);
-  col += sunTint * (sunDisc * 1.9 * discOcc + sunHalo * sunOcc) * sunVis
+  float discVis = 1.0 - smoothstep(0.35, 0.70, uOvercast);
+  float haloVis = 1.0 - uOvercast * 0.82;
+  col += sunTint * (sunDisc * 1.9 * discOcc * discVis + sunHalo * sunOcc * haloVis) * sunVis
     * (0.35 + 0.65 * max(dayF, duskF * 0.8));
 
   // Moon disc with elliptical terminator from the real lunar phase.
@@ -130,7 +147,8 @@ void main() {
     float shade = mix(0.06, 1.0, lit);
     float haloM = pow(max(moonMu, 0.0), 700.0) * 0.7 + pow(max(moonMu, 0.0), 30.0) * 0.10;
     col += (vec3(0.90, 0.94, 1.0) * shade * 1.5 * disc
-      + vec3(0.62, 0.72, 1.0) * haloM) * nightF * moonVis;
+      + vec3(0.62, 0.72, 1.0) * haloM) * nightF * moonVis
+      * (1.0 - smoothstep(0.30, 0.65, uOvercast));
   }
 
   // Procedural twinkling stars (deep night only, dimmed by cloud cover).
@@ -274,6 +292,7 @@ export function createSkyMaterial(shared: Record<string, IUniform>): ShaderMater
       uDust: shared.uDust,
       uRainbow: shared.uRainbow,
       uHeatHaze: shared.uHeatHaze,
+      uOvercast: shared.uOvercast,
       uMouseUv: shared.uMouseUv,
       uMouseVel: shared.uMouseVel,
       uMouseSpeed: shared.uMouseSpeed,

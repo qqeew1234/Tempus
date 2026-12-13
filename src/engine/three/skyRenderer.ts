@@ -11,7 +11,7 @@ import {
   WebGLRenderer,
   type IUniform,
 } from 'three';
-import type { WeatherCondition, WeatherIntensity } from '../skyPalette';
+import { overcastFor, type WeatherCondition, type WeatherIntensity } from '../skyPalette';
 import { getMoonPhase } from '../solar';
 import { createSkyMaterial } from './skyShader';
 import { createCloudMaterial } from './cloudShader';
@@ -100,6 +100,7 @@ export class ThreeSkyRenderer {
     glass: 0,
   };
   private mist = 0;
+  private overcast = 0;
   private camX = 0;
   private camY = 0;
   private mouseSmooth = new Vector2(0, 0);
@@ -157,6 +158,7 @@ export class ThreeSkyRenderer {
       uHeatHaze: { value: 0 },
       uGlassIntensity: { value: 0 },
       uFrostIntensity: { value: 0 },
+      uOvercast: { value: 0 },
       uCloudSeed: {
         value: new Vector2(
           (Date.now() % 100000) / 1000,
@@ -380,7 +382,7 @@ export class ThreeSkyRenderer {
       heat:
         sp === 'heat' ? 0.9 : (temp ?? -99) >= 33 && shaderAlt > 25 ? 0.85 : 0,
       frost:
-        sp === 'frost' ? 0.7 : temp !== undefined && temp <= -10 ? clamp01((-10 - temp) / 15) : 0,
+        sp === 'frost' ? 0.7 : temp !== undefined && temp <= -8 ? clamp01((-8 - temp) / 12) : 0,
       glass:
         state.glassRain !== undefined
           ? state.glassRain
@@ -402,6 +404,10 @@ export class ThreeSkyRenderer {
     uniforms.uHeatHaze.value = this.phenom.heat;
     uniforms.uGlassIntensity.value = this.phenom.glass;
     uniforms.uFrostIntensity.value = this.phenom.frost;
+    // Overcast greys the whole sky and occludes sun/moon (shared uniform).
+    const overcastTarget = overcastFor(state.condition, state.intensity, state.cloudCover);
+    this.overcast += (overcastTarget - this.overcast) * phenomK;
+    uniforms.uOvercast.value = this.overcast;
     (uniforms.uSunScreenDir.value as Vector2).set(
       this.sunDir.x,
       Math.max(this.sunDir.y, 0) * 0.75 + 0.12,

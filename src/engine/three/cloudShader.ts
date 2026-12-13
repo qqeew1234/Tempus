@@ -42,6 +42,7 @@ uniform float uFlash;
 uniform vec2 uFlashPos;
 uniform float uCloudShade;
 uniform vec2 uCloudSeed;
+uniform float uOvercast;
 
 ${NOISE_GLSL}
 
@@ -74,6 +75,8 @@ void main() {
 
   float dens = cloudDensity(cloudUV);
   float thr = mix(0.92, 0.30, uCloudCover);
+  // Overcast decks close up: lower the coverage threshold as uOvercast rises.
+  thr -= uOvercast * 0.14;
   float cov = smoothstep(thr, thr + 0.30, dens);
 
   // 2-tap directional lighting: sample toward the light (sun by day,
@@ -99,6 +102,10 @@ void main() {
   // Heavy weather darkens the underside (rain/storm banks).
   base *= 1.0 - uCloudShade * cov * (1.0 - facing);
   base *= 1.0 - shadowed * 0.35;
+
+  // Overcast daylight desaturates the deck toward cool grey.
+  float litLum = dot(litCol, vec3(0.299, 0.587, 0.114));
+  litCol = mix(litCol, vec3(litLum) * vec3(0.94, 1.0, 1.08), uOvercast * 0.5 * dayF);
 
   vec3 warm = mix(vec3(1.0, 0.38, 0.16), vec3(1.0, 0.72, 0.42), dayF);
   vec3 col = base
@@ -157,6 +164,7 @@ export function createCloudMaterial(shared: Record<string, IUniform>): ShaderMat
       uMouseSpeed: shared.uMouseSpeed,
       uCloudShade: shared.uCloudShade,
       uCloudSeed: shared.uCloudSeed,
+      uOvercast: shared.uOvercast,
     },
     transparent: true,
     depthWrite: false,

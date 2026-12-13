@@ -734,6 +734,9 @@ body[data-idle-hidden='true'] * {
    exactly a 12px gap to the trigger (the footer inset its trigger by py-3). */
 .weather-test-panel {
   bottom: 100%;
+  max-height: min(78vh, 640px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: rgba(15, 20, 32, 0.72);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
@@ -746,6 +749,30 @@ body[data-idle-hidden='true'] * {
   color: #f8fafc;
   font-size: 14px;
   font-weight: 600;
+}
+
+.test-section-label {
+  color: rgba(248, 250, 252, 0.55);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.test-slider {
+  accent-color: #38bdf8;
+  height: 18px;
+  cursor: pointer;
+}
+
+.test-slider-value {
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  min-width: 44px;
+  text-align: right;
 }
 
 /* Back-to-live text button: dimmed/disabled while already live,

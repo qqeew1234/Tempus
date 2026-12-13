@@ -594,8 +594,11 @@ function bootstrap(): void {
     const timeParts = getLocalTimeParts(now, state.location.timeZone);
 
     // Smoothly interpolate displayHourFloat toward the target hour
-    // (real time, a tick preview, or a city switch on the Globe map).
-    const targetHourFloat = previewHourFloat ?? timeParts.hourFloat;
+    // (real time, a tick preview, a test-panel time override, or a city
+    // switch on the Globe map).
+    const overrideHour = state.weatherOverride?.timeHour;
+    const previewActive = overrideHour !== undefined || previewHourFloat !== null;
+    const targetHourFloat = overrideHour ?? previewHourFloat ?? timeParts.hourFloat;
     let diff = targetHourFloat - displayHourFloat;
     if (diff > 12) diff -= 24;
     if (diff < -12) diff += 24;
@@ -621,7 +624,7 @@ function bootstrap(): void {
 
     // Sun altitude the shader shades with: preview-aware while ticking.
     const shaderSunAltitude =
-      previewHourFloat !== null
+      previewActive
         ? estimateSunAltitudeDeg(
             displayHourFloat,
             state.weather?.sunriseHour ?? 6.78,
@@ -643,9 +646,9 @@ function bootstrap(): void {
       sunsetHour: state.weather?.sunsetHour ?? 18.37,
       solarElevationDeg: solarElev,
       shaderSunAltitudeDeg:
-        previewHourFloat !== null ? shaderSunAltitude : undefined,
+        previewActive ? shaderSunAltitude : undefined,
       sunAzimuthDeg:
-        previewHourFloat !== null
+        previewActive
           ? undefined
           : getSolarAzimuthDeg(now, state.location.lat, state.location.lon),
       isDay: sky.isDay,
@@ -656,7 +659,7 @@ function bootstrap(): void {
       windDirectionDeg: eff.windDirectionDeg,
       paletteStops: sky.hexStops,
       latitude: state.location.lat,
-      temperatureC: state.weather?.temperatureC,
+      temperatureC: state.weatherOverride?.temperatureC ?? state.weather?.temperatureC,
       wmoCode: state.weather?.wmoCode ?? null,
       special: state.weatherOverride?.special ?? null,
       glassRain: state.weatherOverride?.glassRain,
@@ -672,7 +675,10 @@ function bootstrap(): void {
         timeParts,
         solarElevationDeg: solarElev,
         sky,
-        weather: state.weather,
+        weather:
+          state.weatherOverride?.temperatureC !== undefined && state.weather
+            ? { ...state.weather, temperatureC: state.weatherOverride.temperatureC }
+            : state.weather,
         weatherFailed: state.weatherFailed,
         effectiveCondition: eff.condition,
         effectiveWindSpeedMs: eff.windSpeedMs,

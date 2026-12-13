@@ -16,6 +16,8 @@ export interface WeatherOverrideInput {
   condition: WeatherCondition;
   intensity: WeatherIntensity;
   windSpeedMs?: number;
+  /** Test-panel cloud-cover slider (0..100); wins over the condition table. */
+  cloudCover?: number;
 }
 
 const FALLBACK: EffectiveWeather = {
@@ -32,7 +34,7 @@ const FALLBACK: EffectiveWeather = {
 /** Synthesizes plausible atmosphere numbers for a test-panel weather override. */
 function fromOverride(override: WeatherOverrideInput): EffectiveWeather {
   const { condition: cond, intensity } = override;
-  const cloudCover =
+  const tableCover =
     cond === 'clear'
       ? 8
       : cond === 'cloudy'
@@ -46,6 +48,7 @@ function fromOverride(override: WeatherOverrideInput): EffectiveWeather {
           : cond === 'thunderstorm'
             ? 96
             : 82;
+  const cloudCover = Math.max(0, Math.min(100, override.cloudCover ?? tableCover));
   const defaultWindSpeedMs =
     cond === 'thunderstorm'
       ? 12.5
