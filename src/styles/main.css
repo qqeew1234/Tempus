@@ -737,12 +737,19 @@ body[data-idle-hidden='true'] * {
   max-height: min(78vh, 640px);
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* Scrollable when the viewport is short, but never show a scrollbar. */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   background: rgba(15, 20, 32, 0.72);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 12px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.weather-test-panel::-webkit-scrollbar {
+  display: none;
 }
 
 .test-panel-title {
