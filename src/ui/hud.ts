@@ -1,4 +1,4 @@
-import { SKY_KEYFRAMES, type InterpolatedSky, type WeatherCondition } from '../engine/skyPalette';
+import type { InterpolatedSky, WeatherCondition } from '../engine/skyPalette';
 import { formatHourToHM, type LocalTimeParts } from '../engine/solar';
 import type { LocationInfo, WeatherSnapshot } from '../engine/weatherService';
 import { I18N, type Lang } from './i18n';
@@ -27,11 +27,8 @@ const STOP_LABELS = ['0%', '33%', '67%', '100%'] as const;
 
 export class HudController {
   private lastTone: 'light' | 'dark' | null = null;
-  private lastPhaseIndex = -1;
   private lastHexKey = '';
   private lastGridKey = '';
-  private ticksInitialized = false;
-  private lastTickLang: Lang | null = null;
   private lastLang: Lang = 'ko';
   private copyTimers = new WeakMap<HTMLButtonElement, number>();
   private elCache = new Map<string, HTMLElement | null>();
@@ -168,10 +165,7 @@ export class HudController {
       }
     }
 
-    // 4. Right-Edge 10-Tick Sky Phase Indicator (hover labels, click to preview)
-    this.updatePhaseTicks(input.sky.phaseIndex, input.lang);
-
-    // 5. Bottom Bar Live 4-Stop HEX Swatches (click to copy)
+    // 4. Bottom Bar Live 4-Stop HEX Swatches (click to copy)
     const hexKey = input.sky.hexStops.join(',');
     if (hexKey !== this.lastHexKey) {
       this.lastHexKey = hexKey;
@@ -245,33 +239,6 @@ export class HudController {
       this.copyTimers.delete(btn);
     }, 1200);
     this.copyTimers.set(btn, timer);
-  }
-
-  private updatePhaseTicks(activeIndex: number, lang: Lang): void {
-    const container = this.el('sky-phase-ticks');
-    if (!container) return;
-
-    if (!this.ticksInitialized || this.lastTickLang !== lang) {
-      this.ticksInitialized = true;
-      this.lastTickLang = lang;
-      container.setAttribute(
-        'aria-label',
-        lang === 'ko' ? '시간대 미리보기' : 'Time-of-day preview',
-      );
-      container.innerHTML = SKY_KEYFRAMES.map((kf, idx) => {
-        const name = kf.name[lang];
-        return `<button type="button" class="phase-tick-item" data-tick-idx="${idx}" data-active="${idx === activeIndex ? 'true' : 'false'}" aria-label="${name}"><span class="phase-tick-label" aria-hidden="true">${name}</span><span class="phase-tick" aria-hidden="true"></span></button>`;
-      }).join('');
-      this.lastPhaseIndex = activeIndex;
-      return;
-    }
-
-    if (this.lastPhaseIndex !== activeIndex) {
-      this.lastPhaseIndex = activeIndex;
-      container.querySelectorAll<HTMLElement>('.phase-tick-item').forEach((el, idx) => {
-        el.dataset.active = idx === activeIndex ? 'true' : 'false';
-      });
-    }
   }
 
   private setText(id: string, value: string): void {

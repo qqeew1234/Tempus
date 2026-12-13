@@ -111,14 +111,6 @@ describe('HudController', () => {
     expect(gridHtml).toContain('일출 / 일몰');
     expect(gridHtml).not.toContain('강수');
 
-    // Phase ticks are labelled preview buttons for all 10 phases.
-    const ticksHtml = elements.get('sky-phase-ticks')?.innerHTML ?? '';
-    expect(ticksHtml).toContain('data-tick-idx="0"');
-    expect(ticksHtml).toContain('data-tick-idx="9"');
-    expect(ticksHtml).toContain('천문 박명');
-    expect(ticksHtml).toContain('심야');
-    expect(ticksHtml).toContain('<button');
-
     // Swatches are click-to-copy buttons carrying their HEX value.
     const swatchesHtml = elements.get('hud-swatches')?.innerHTML ?? '';
     expect(swatchesHtml).toContain('<button');

@@ -1,7 +1,6 @@
 import './styles/main.css';
 import { DEFAULT_CITY, type CityPreset } from './engine/cities';
 import {
-  SKY_KEYFRAMES,
   getAnchoredKeyframes,
   interpolateSky,
   type SkyKeyframe,
@@ -113,10 +112,6 @@ function bootstrap(): void {
   // Smooth sky hour transition when switching cities on the Globe map
   let displayHourFloat = getLocalTimeParts(new Date(), state.location.timeZone).hourFloat;
 
-  // Phase-tick preview: when set, the sky eases to that keyframe hour
-  // instead of the real time (clock readout stays real-time).
-  let previewHourFloat: number | null = null;
-
   // Latest phase/condition labels for the share sheet text.
   let sharePhaseName = '';
   let shareConditionLabel = '';
@@ -203,11 +198,6 @@ function bootstrap(): void {
   const testPanel = new WeatherTestPanel(testPanelEl, testToggleBtn, {
     onChangeOverride: (override) => {
       state.weatherOverride = override;
-      // "Back to live" also leaves any phase-tick sky preview.
-      if (override === null && previewHourFloat !== null) {
-        previewHourFloat = null;
-        testPanel.update(state.lang, null, false);
-      }
       hudDirty = true;
     },
     onTriggerLightning: () => {
@@ -264,24 +254,12 @@ function bootstrap(): void {
     }
     applyChromeLabels(state.lang);
     globeModal.update(state.lang, state.location.id);
-    testPanel.update(state.lang, state.weatherOverride, previewHourFloat !== null);
+    testPanel.update(state.lang, state.weatherOverride);
     hudDirty = true;
   };
 
   document.getElementById('lang-ko-btn')?.addEventListener('click', () => setLang('ko'));
   document.getElementById('lang-en-btn')?.addEventListener('click', () => setLang('en'));
-
-  // Phase-tick preview: click a tick to ease the sky to that phase,
-  // click it again (or use "Back to live") to return to real time.
-  document.getElementById('sky-phase-ticks')?.addEventListener('click', (e) => {
-    const item = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-tick-idx]');
-    if (!item) return;
-    const keyframe = SKY_KEYFRAMES[Number(item.dataset.tickIdx)];
-    if (!keyframe) return;
-    previewHourFloat = previewHourFloat === keyframe.hour ? null : keyframe.hour;
-    hudDirty = true;
-    testPanel.update(state.lang, state.weatherOverride, previewHourFloat !== null);
-  });
 
   // Wallpaper chrome controls: manual hide (button / double-click) and
   // 5s idle auto-hide, plus fullscreen. Pointer/touch only, no custom
@@ -597,8 +575,8 @@ function bootstrap(): void {
     // (real time, a tick preview, a test-panel time override, or a city
     // switch on the Globe map).
     const overrideHour = state.weatherOverride?.timeHour;
-    const previewActive = overrideHour !== undefined || previewHourFloat !== null;
-    const targetHourFloat = overrideHour ?? previewHourFloat ?? timeParts.hourFloat;
+    const previewActive = overrideHour !== undefined;
+    const targetHourFloat = overrideHour ?? timeParts.hourFloat;
     let diff = targetHourFloat - displayHourFloat;
     if (diff > 12) diff -= 24;
     if (diff < -12) diff += 24;

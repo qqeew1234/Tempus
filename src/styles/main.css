@@ -361,58 +361,6 @@ body[data-sky-tone='light'] .test-badge {
   }
 }
 
-/* 10-Step Sky Phase Ticks (sky_hours motif): flat bezel-less bars.
-   Each bar is a button: hover reveals its phase name to the left,
-   click previews that phase's sky. */
-.phase-tick-item {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  padding: 3px 0;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-.phase-tick-label {
-  position: absolute;
-  right: calc(100% + 10px);
-  top: 50%;
-  transform: translateY(-50%);
-  white-space: nowrap;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--ink-secondary);
-  opacity: 0;
-  pointer-events: none;
-  text-shadow: 0 1px 8px rgba(4, 10, 24, 0.45);
-  transition: opacity 0.18s ease;
-}
-
-.phase-tick-item:hover .phase-tick-label,
-.phase-tick-item:focus-visible .phase-tick-label {
-  opacity: 0.92;
-}
-
-.phase-tick {
-  display: block;
-  height: 5px;
-  width: 10px;
-  border-radius: 0;
-  border: none;
-  background: var(--ink-muted);
-  opacity: 0.48;
-  transition: width 0.3s ease, background-color 0.3s ease, opacity 0.3s ease;
-}
-
-.phase-tick-item[data-active='true'] .phase-tick {
-  width: 24px;
-  background: var(--ink-primary);
-  opacity: 1;
-}
-
 /* Wallpaper chrome controls (manual hide / fullscreen): borderless
    transparent icon buttons with a faint hover highlight. */
 .chrome-icon-btn {
@@ -644,22 +592,19 @@ html[data-low-light='true'] body[data-idle-hidden='true'] #app-brand {
   opacity: 1;
 }
 
-/* Manual / idle hide (wallpaper mode): controls, footer and phase ticks
-   fade away completely, while the top-left brand block stays behind as a
-   faint watermark. Idle hiding also removes the cursor; manual keeps it. */
+/* Manual / idle hide (wallpaper mode): controls and footer fade away
+   completely, while the top-left brand block stays behind as a faint
+   watermark. Idle hiding also removes the cursor; manual keeps it. */
 #app-brand,
 #app-header-controls,
-#app-footer,
-#sky-phase-ticks {
+#app-footer {
   transition: opacity 0.5s ease;
 }
 
 body[data-manual-hidden='true'] #app-header-controls,
 body[data-manual-hidden='true'] #app-footer,
-body[data-manual-hidden='true'] #sky-phase-ticks,
 body[data-idle-hidden='true'] #app-header-controls,
-body[data-idle-hidden='true'] #app-footer,
-body[data-idle-hidden='true'] #sky-phase-ticks {
+body[data-idle-hidden='true'] #app-footer {
   opacity: 0;
   pointer-events: none;
 }
@@ -1065,12 +1010,9 @@ body[data-idle-hidden='true'] * {
   .obs-trigger-btn,
   .hub-brand-link,
   .obs-trigger-indicator,
-  .phase-tick,
-  .phase-tick-label,
   #app-brand,
   #app-header-controls,
   #app-footer,
-  #sky-phase-ticks,
   #manual-hide-hint,
   #lowlight-dim,
   .hero-readable,
