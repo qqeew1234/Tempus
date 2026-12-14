@@ -27,7 +27,7 @@ import { DynamicBrandLogo } from './ui/dynamicLogo';
 import { HudController } from './ui/hud';
 import { WeatherTestPanel, type WeatherOverride } from './ui/weatherTestPanel';
 import { I18N, type Lang } from './ui/i18n';
-import { startAutoUpdate } from './utils/autoUpdate';
+import { consumeJustUpdatedFlag, startAutoUpdate } from './utils/autoUpdate';
 
 const STORAGE_LANG_KEY = 'tempus_lang_v1';
 const STORAGE_AUTOHIDE_KEY = 'tempus_autohide_v1';
@@ -83,6 +83,8 @@ function bootstrap(): void {
   const fullscreenToggleBtn = document.getElementById('fullscreen-toggle-btn');
   const manualHintEl = document.getElementById('manual-hide-hint');
   const manualHintLabelEl = document.getElementById('manual-hide-hint-label');
+  const updateToastEl = document.getElementById('app-update-toast');
+  const updateToastLabelEl = document.getElementById('app-update-toast-label');
   const shareBtn = document.getElementById('share-btn');
   const shareCopiedLabelEl = document.getElementById('share-copied-label');
   const autohideToggleBtn = document.getElementById('autohide-toggle-btn');
@@ -243,6 +245,7 @@ function bootstrap(): void {
     }
     if (shareCopiedLabelEl) shareCopiedLabelEl.textContent = pack.shareCopiedLabel;
     if (manualHintLabelEl) manualHintLabelEl.textContent = pack.manualHideHintLabel;
+    if (updateToastLabelEl) updateToastLabelEl.textContent = pack.appUpdatedToastLabel;
   };
   applyChromeLabels(state.lang);
 
@@ -535,6 +538,14 @@ function bootstrap(): void {
   chromeCleanups.push(() => panelObserver.disconnect());
 
   scheduleIdle();
+
+  if (consumeJustUpdatedFlag() && updateToastEl) {
+    updateToastEl.classList.add('update-toast-visible');
+    const updateToastTimer = window.setTimeout(() => {
+      updateToastEl.classList.remove('update-toast-visible');
+    }, 4000);
+    chromeCleanups.push(() => window.clearTimeout(updateToastTimer));
+  }
 
   if (import.meta.env.PROD && typeof __APP_BUILD_ID__ === 'string') {
     chromeCleanups.push(

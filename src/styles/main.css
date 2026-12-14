@@ -646,6 +646,54 @@ body[data-idle-hidden='true'] * {
   opacity: 0.85;
 }
 
+/* Brief toast shown after an automatic update reload */
+#app-update-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 4.5rem;
+  transform: translate(-50%, 6px);
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 2rem);
+  padding: 7px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(8, 14, 28, 0.56);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--ink-primary);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(4, 10, 24, 0.24);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+body[data-sky-tone='light'] #app-update-toast {
+  border-color: rgba(15, 23, 42, 0.12);
+  background: rgba(248, 250, 252, 0.72);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+}
+
+.update-toast-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent-glow);
+  box-shadow: 0 0 8px var(--accent-glow);
+  flex-shrink: 0;
+}
+
+#app-update-toast.update-toast-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
 /* Live 4-Stop Swatch readout: flat dot + hex text, click to copy */
 .swatch-chip {
   display: inline-flex;

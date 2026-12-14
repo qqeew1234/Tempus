@@ -1,6 +1,9 @@
 const STORAGE_RELOADED_BUILD_KEY = 'tempus_reloaded_build_v1';
+const STORAGE_JUST_UPDATED_KEY = 'tempus_just_updated_v1';
 const DEFAULT_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 const VISIBILITY_THROTTLE_MS = 30 * 1000;
+
+export type UpdateStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export interface AutoUpdateOptions {
   currentBuildId: string;
@@ -8,7 +11,17 @@ export interface AutoUpdateOptions {
   versionUrl?: string;
   fetchImpl?: typeof fetch;
   reloadImpl?: () => void;
-  storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
+  storage?: UpdateStorage | null;
+}
+
+export function consumeJustUpdatedFlag(storage: UpdateStorage | null = safeSessionStorage()): boolean {
+  try {
+    if (storage?.getItem(STORAGE_JUST_UPDATED_KEY) !== 'true') return false;
+    storage.removeItem(STORAGE_JUST_UPDATED_KEY);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function checkForAppUpdate(options: AutoUpdateOptions): Promise<boolean> {
@@ -38,6 +51,7 @@ export async function checkForAppUpdate(options: AutoUpdateOptions): Promise<boo
         return false;
       }
       storage?.setItem(STORAGE_RELOADED_BUILD_KEY, latestBuildId);
+      storage?.setItem(STORAGE_JUST_UPDATED_KEY, 'true');
     } catch {
       // Proceed with reload even if storage is unavailable.
     }
@@ -79,6 +93,7 @@ export function startAutoUpdate(options: AutoUpdateOptions): () => void {
     try {
       if (storage?.getItem(STORAGE_RELOADED_BUILD_KEY) === marker) return;
       storage?.setItem(STORAGE_RELOADED_BUILD_KEY, marker);
+      storage?.setItem(STORAGE_JUST_UPDATED_KEY, 'true');
     } catch {
       // Ignore storage errors
     }
@@ -93,7 +108,7 @@ export function startAutoUpdate(options: AutoUpdateOptions): () => void {
   };
 }
 
-function safeSessionStorage(): Pick<Storage, 'getItem' | 'setItem'> | null {
+function safeSessionStorage(): UpdateStorage | null {
   try {
     return window.sessionStorage;
   } catch {

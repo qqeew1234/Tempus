@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { checkForAppUpdate } from '../autoUpdate';
+import { checkForAppUpdate, consumeJustUpdatedFlag } from '../autoUpdate';
 
 function makeMemoryStorage() {
   const map = new Map<string, string>();
@@ -7,6 +7,9 @@ function makeMemoryStorage() {
     getItem: (key: string) => map.get(key) ?? null,
     setItem: (key: string, value: string) => {
       map.set(key, value);
+    },
+    removeItem: (key: string) => {
+      map.delete(key);
     },
   };
 }
@@ -54,6 +57,8 @@ describe('checkForAppUpdate', () => {
     expect(first).toBe(true);
     expect(second).toBe(false);
     expect(reloadImpl).toHaveBeenCalledTimes(1);
+    expect(consumeJustUpdatedFlag(storage)).toBe(true);
+    expect(consumeJustUpdatedFlag(storage)).toBe(false);
   });
 
   it('fails silently on network errors', async () => {
