@@ -436,6 +436,7 @@ body[data-sky-tone='light'] .control-divider {
   color: #0f172a;
   font-size: 9px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 1.2;
   pointer-events: none;
 }
@@ -490,6 +491,7 @@ html[data-low-light='true'] #lowlight-toggle-btn[data-mode='auto'] {
   color: #0f172a;
   font-size: 9px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 1.2;
   pointer-events: none;
 }

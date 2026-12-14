@@ -85,6 +85,7 @@ function bootstrap(): void {
   const shareBtn = document.getElementById('share-btn');
   const shareCopiedLabelEl = document.getElementById('share-copied-label');
   const autohideToggleBtn = document.getElementById('autohide-toggle-btn');
+  const autohideBadgeEl = document.getElementById('autohide-badge');
   const lowlightToggleBtn = document.getElementById('lowlight-toggle-btn');
   const lowlightDimEl = document.getElementById('lowlight-dim');
   const lowLightMq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -265,22 +266,46 @@ function bootstrap(): void {
   // 5s idle auto-hide, plus fullscreen. Pointer/touch only, no custom
   // keyboard shortcuts. All timers/listeners are torn down on pagehide.
   const IDLE_HIDE_MS = 5000;
+  const IDLE_HIDE_SECONDS = IDLE_HIDE_MS / 1000;
   const MANUAL_HINT_MS = 2000;
   let manualHidden = false;
   let idleHidden = false;
   let overChrome = false;
   let idleTimer: number | undefined;
+  let idleCountdownTimer: number | undefined;
   let manualHintTimer: number | undefined;
   const chromeCleanups: Array<() => void> = [];
 
   const panelIsOpen = () =>
     testPanelEl ? !testPanelEl.classList.contains('hidden') : false;
 
-  const scheduleIdle = () => {
+  const setAutoHideBadge = (seconds: number) => {
+    if (!autohideBadgeEl) return;
+    const text = `${seconds}s`;
+    if (autohideBadgeEl.textContent !== text) {
+      autohideBadgeEl.textContent = text;
+    }
+  };
+
+  const clearIdleTimers = () => {
     window.clearTimeout(idleTimer);
+    window.clearInterval(idleCountdownTimer);
+    idleTimer = undefined;
+    idleCountdownTimer = undefined;
+  };
+
+  const scheduleIdle = () => {
+    clearIdleTimers();
+    setAutoHideBadge(IDLE_HIDE_SECONDS);
     // Suspended while disabled, manually hidden, hovering chrome, or panel open.
     if (!autoHideEnabled || manualHidden || overChrome || panelIsOpen()) return;
+    const hideAt = Date.now() + IDLE_HIDE_MS;
+    idleCountdownTimer = window.setInterval(() => {
+      const remaining = Math.max(1, Math.ceil((hideAt - Date.now()) / 1000));
+      setAutoHideBadge(remaining);
+    }, 250);
     idleTimer = window.setTimeout(() => {
+      clearIdleTimers();
       idleHidden = true;
       document.body.dataset.idleHidden = 'true';
       // No residual cursor refraction/interaction while the cursor is hidden.
@@ -306,7 +331,8 @@ function bootstrap(): void {
     document.body.dataset.manualHidden = String(next);
     zenToggleBtn?.setAttribute('aria-pressed', String(next));
     if (zenToggleBtn) zenToggleBtn.dataset.active = String(next);
-    window.clearTimeout(idleTimer);
+    clearIdleTimers();
+    setAutoHideBadge(IDLE_HIDE_SECONDS);
     if (next) {
       idleHidden = false;
       document.body.dataset.idleHidden = 'false';
@@ -384,7 +410,8 @@ function bootstrap(): void {
     }
     applyAutoHideState();
     if (!autoHideEnabled) {
-      window.clearTimeout(idleTimer);
+      clearIdleTimers();
+      setAutoHideBadge(IDLE_HIDE_SECONDS);
       idleHidden = false;
       document.body.dataset.idleHidden = 'false';
     } else {
@@ -495,7 +522,8 @@ function bootstrap(): void {
   // Opening the weather panel suspends idle hiding; closing resumes it.
   const panelObserver = new MutationObserver(() => {
     if (panelIsOpen()) {
-      window.clearTimeout(idleTimer);
+      clearIdleTimers();
+      setAutoHideBadge(IDLE_HIDE_SECONDS);
     } else {
       scheduleIdle();
     }
@@ -510,7 +538,7 @@ function bootstrap(): void {
   window.addEventListener(
     'pagehide',
     () => {
-      window.clearTimeout(idleTimer);
+      clearIdleTimers();
       window.clearTimeout(manualHintTimer);
       for (const cleanup of chromeCleanups) cleanup();
     },
