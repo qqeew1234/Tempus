@@ -27,6 +27,7 @@ import { DynamicBrandLogo } from './ui/dynamicLogo';
 import { HudController } from './ui/hud';
 import { WeatherTestPanel, type WeatherOverride } from './ui/weatherTestPanel';
 import { I18N, type Lang } from './ui/i18n';
+import { startAutoUpdate } from './utils/autoUpdate';
 
 const STORAGE_LANG_KEY = 'tempus_lang_v1';
 const STORAGE_AUTOHIDE_KEY = 'tempus_autohide_v1';
@@ -534,6 +535,14 @@ function bootstrap(): void {
   chromeCleanups.push(() => panelObserver.disconnect());
 
   scheduleIdle();
+
+  if (import.meta.env.PROD && typeof __APP_BUILD_ID__ === 'string') {
+    chromeCleanups.push(
+      startAutoUpdate({
+        currentBuildId: __APP_BUILD_ID__,
+      }),
+    );
+  }
 
   window.addEventListener(
     'pagehide',
