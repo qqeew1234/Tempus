@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchLiveWeather, formatPlaceName, mapWmoCode } from '../weatherService';
+import {
+  detectIpOrDefaultLocation,
+  fetchLiveWeather,
+  formatPlaceName,
+  mapWmoCode,
+} from '../weatherService';
 
 describe('weatherService.mapWmoCode', () => {
   it('maps clear and cloudy WMO codes accurately', () => {
@@ -113,5 +118,61 @@ describe('weatherService.fetchLiveWeather', () => {
     await expect(fetchLiveWeather(37.5665, 126.978)).rejects.toThrow('503');
     await expect(fetchLiveWeather(999, 126.978)).rejects.toThrow(RangeError);
     await expect(fetchLiveWeather(Number.NaN, 126.978)).rejects.toThrow(RangeError);
+  });
+});
+
+describe('weatherService.detectIpOrDefaultLocation reverseGeocode validation', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('encodes coordinates rounded to 6 decimals when calling reverse-geocode', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes('get.geojs.io')) {
+        return {
+          ok: true,
+          json: async () => ({
+            latitude: 37.56651234,
+            longitude: 126.97801234,
+            city: 'Seoul',
+            country: 'KR',
+            timezone: 'Asia/Seoul',
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({ city: '서울', countryName: '대한민국' }),
+      };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await detectIpOrDefaultLocation();
+    const geoCalls = fetchMock.mock.calls
+      .map(([url]) => url)
+      .filter((url) => url.includes('api.bigdatacloud.net'));
+    expect(geoCalls).toHaveLength(2);
+    for (const url of geoCalls) {
+      expect(url).toContain('latitude=37.566512');
+      expect(url).toContain('longitude=126.978012');
+    }
+  });
+
+  it('skips reverse-geocode when IP coordinates are out of range', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        latitude: 120,
+        longitude: -200,
+        city: 'Fallback City',
+        country: 'XX',
+        timezone: 'UTC',
+      }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const loc = await detectIpOrDefaultLocation();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(loc.name.en).toBe('Fallback City');
   });
 });

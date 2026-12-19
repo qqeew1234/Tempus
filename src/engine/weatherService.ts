@@ -154,13 +154,25 @@ async function reverseGeocode(
   lat: number,
   lon: number,
 ): Promise<{ name: { ko: string; en: string }; country: { ko: string; en: string } } | null> {
+  if (
+    !Number.isFinite(lat) ||
+    lat < -90 ||
+    lat > 90 ||
+    !Number.isFinite(lon) ||
+    lon < -180 ||
+    lon > 180
+  ) {
+    return null;
+  }
+  const encodedLat = encodeURIComponent(lat.toFixed(6));
+  const encodedLon = encodeURIComponent(lon.toFixed(6));
   try {
     const [koRes, enRes] = await Promise.all([
       fetchWithTimeout(
-        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=ko`,
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodedLat}&longitude=${encodedLon}&localityLanguage=ko`,
       ),
       fetchWithTimeout(
-        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`,
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodedLat}&longitude=${encodedLon}&localityLanguage=en`,
       ),
     ]);
     const koData = koRes.ok ? await koRes.json() : null;

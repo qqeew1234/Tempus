@@ -243,15 +243,17 @@ export class WeatherTestPanel {
 
     // Intensity has no effect under clear skies, so the row dims out.
     const intensityDisabled = activeCondition === 'clear';
+    const isLive = this.override === null && !this.previewing;
 
     this.container.innerHTML = `
       <div class="flex items-center justify-between gap-2">
-        <h3 class="test-panel-title">${pack.testPanelTitle}</h3>
+        <h2 class="test-panel-title">${pack.testPanelTitle}</h2>
         <button
           type="button"
           id="weather-test-live-btn"
           class="test-live-btn shrink-0"
-          data-active="${this.override === null && !this.previewing ? 'true' : 'false'}"
+          data-active="${isLive ? 'true' : 'false'}"
+          ${isLive ? 'disabled aria-disabled="true"' : ''}
         >
           ${pack.testLiveBtn}
         </button>
@@ -412,6 +414,19 @@ export class WeatherTestPanel {
 
     // Sliders fire continuously: update the override + readout label only,
     // never re-render (that would tear the drag handle out mid-gesture).
+    const liveBtn = this.container.querySelector<HTMLButtonElement>('#weather-test-live-btn');
+    const syncLiveBtn = () => {
+      if (!liveBtn) return;
+      const nowLive = this.override === null && !this.previewing;
+      liveBtn.dataset.active = nowLive ? 'true' : 'false';
+      liveBtn.disabled = nowLive;
+      if (nowLive) {
+        liveBtn.setAttribute('aria-disabled', 'true');
+      } else {
+        liveBtn.removeAttribute('aria-disabled');
+      }
+    };
+
     const timeSlider = this.container.querySelector<HTMLInputElement>('#weather-test-time-slider');
     const timeLabel = this.container.querySelector('#weather-test-time-label');
     timeSlider?.addEventListener('input', () => {
@@ -419,6 +434,7 @@ export class WeatherTestPanel {
       this.override = this.withPatch({ timeHour: mins / 60 });
       this.callbacks.onChangeOverride(this.override);
       if (timeLabel) timeLabel.textContent = fmtClock(mins);
+      syncLiveBtn();
     });
 
     const cloudSlider = this.container.querySelector<HTMLInputElement>('#weather-test-cloud-slider');
@@ -428,6 +444,7 @@ export class WeatherTestPanel {
       this.override = this.withPatch({ cloudCover: value });
       this.callbacks.onChangeOverride(this.override);
       if (cloudLabel) cloudLabel.textContent = `${value}%`;
+      syncLiveBtn();
     });
 
     const tempSlider = this.container.querySelector<HTMLInputElement>('#weather-test-temp-slider');
@@ -437,6 +454,7 @@ export class WeatherTestPanel {
       this.override = this.withPatch({ temperatureC: value });
       this.callbacks.onChangeOverride(this.override);
       if (tempLabel) tempLabel.textContent = `${value}°C`;
+      syncLiveBtn();
     });
 
     this.container.querySelectorAll<HTMLButtonElement>('[data-special]').forEach((btn) => {

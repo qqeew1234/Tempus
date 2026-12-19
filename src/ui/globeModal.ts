@@ -81,12 +81,41 @@ export class GlobeModal {
     return this.isOpen;
   }
 
+  private onKeyDown = (e: KeyboardEvent): void => {
+    if (!this.isOpen || e.key !== 'Tab') return;
+    const focusables = Array.from(
+      this.container.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((el) => !el.hasAttribute('hidden') && el.getAttribute('aria-hidden') !== 'true');
+    if (focusables.length === 0) {
+      e.preventDefault();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement as HTMLElement | null;
+    if (e.shiftKey) {
+      if (!active || active === first || !this.container.contains(active)) {
+        e.preventDefault();
+        last.focus({ preventScroll: true });
+      }
+    } else if (!active || active === last || !this.container.contains(active)) {
+      e.preventDefault();
+      first.focus({ preventScroll: true });
+    }
+  };
+
   public open(lang: Lang, selectedId: string): void {
+    const wasOpen = this.isOpen;
     this.lang = lang;
     this.selectedId = selectedId;
     this.isOpen = true;
     this.render();
     this.container.classList.remove('hidden');
+    if (!wasOpen) {
+      document.addEventListener('keydown', this.onKeyDown);
+    }
     const stage = document.getElementById('main-stage-content');
     if (stage) stage.dataset.blurred = 'true';
     const trigger = document.getElementById('globe-trigger-btn');
@@ -97,6 +126,7 @@ export class GlobeModal {
   public close(): void {
     if (!this.isOpen) return;
     this.isOpen = false;
+    document.removeEventListener('keydown', this.onKeyDown);
     this.container.classList.add('hidden');
     const stage = document.getElementById('main-stage-content');
     if (stage) stage.dataset.blurred = 'false';
@@ -166,7 +196,7 @@ export class GlobeModal {
       <div class="globe-card w-full max-w-4xl p-5 sm:p-7 flex flex-col gap-4">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 class="text-base sm:text-lg font-semibold tracking-tight text-slate-50">
+            <h2 id="globe-modal-title" class="text-base sm:text-lg font-semibold tracking-tight text-slate-50">
               ${pack.globeTitle}
             </h2>
             <p class="mt-0.5 text-xs sm:text-[13px] text-slate-300/80">

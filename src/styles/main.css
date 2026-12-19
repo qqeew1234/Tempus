@@ -69,11 +69,11 @@ body[data-sky-tone='light'] .hero-readable {
   font-size: 13.5px;
   font-weight: 500;
   letter-spacing: 0.04em;
-  color: rgba(248, 250, 252, 0.6);
+  color: rgba(248, 250, 252, 0.76);
 }
 
 body[data-sky-tone='light'] .hud-meta-line {
-  color: rgba(15, 23, 42, 0.62);
+  color: rgba(15, 23, 42, 0.76);
 }
 
 .hud-divider {
@@ -104,11 +104,11 @@ body[data-sky-tone='light'] .hud-divider {
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: rgba(248, 250, 252, 0.5);
+  color: rgba(248, 250, 252, 0.72);
 }
 
 body[data-sky-tone='light'] .weather-mini-label {
-  color: rgba(15, 23, 42, 0.55);
+  color: rgba(15, 23, 42, 0.72);
 }
 
 .weather-mini-value {
@@ -699,7 +699,8 @@ body[data-sky-tone='light'] #app-update-toast {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 6px 2px 4px;
+  min-height: 24px;
+  padding: 4px 6px;
   border-radius: 0;
   background: transparent;
   border: none;
@@ -732,19 +733,15 @@ body[data-sky-tone='light'] #app-update-toast {
   max-height: min(94vh, calc(100vh - 140px));
   overflow-y: auto;
   overscroll-behavior: contain;
-  /* Scrollable when the viewport is short, but never show a scrollbar. */
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  /* Show a thin scrollbar when the viewport is short enough to scroll. */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(248, 250, 252, 0.24) transparent;
   background: rgba(15, 20, 32, 0.72);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 12px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-}
-
-.weather-test-panel::-webkit-scrollbar {
-  display: none;
 }
 
 /* Compact density so every control fits without scrolling on normal

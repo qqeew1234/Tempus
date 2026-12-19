@@ -123,13 +123,17 @@ function bootstrap(): void {
   const getEffectiveWeather = () =>
     resolveEffectiveWeather(state.weather, state.weatherOverride);
 
+  let weatherRequestId = 0;
+
   async function syncWeatherForCurrentLocation(): Promise<void> {
+    const reqId = ++weatherRequestId;
     try {
       const snapshot = await fetchLiveWeather(
         state.location.lat,
         state.location.lon,
         state.location.timeZone,
       );
+      if (reqId !== weatherRequestId) return;
       state.weather = snapshot;
       if (snapshot.timeZone) {
         state.location.timeZone = snapshot.timeZone;
@@ -138,6 +142,7 @@ function bootstrap(): void {
       state.weatherFailed = false;
       hudDirty = true;
     } catch {
+      if (reqId !== weatherRequestId) return;
       // Keep last known weather; surface the failure only when nothing is loaded yet.
       state.weatherFailed = true;
       hudDirty = true;
@@ -476,10 +481,11 @@ function bootstrap(): void {
   // copy the site URL with a brief check + label feedback on the button.
   let shareFeedbackTimer: number | undefined;
   const copySiteLink = async () => {
+    if (!navigator.clipboard?.writeText) return;
     try {
-      await navigator.clipboard?.writeText(window.location.origin);
+      await navigator.clipboard.writeText(window.location.origin);
     } catch {
-      // Clipboard unavailable in this context; feedback still confirms tap.
+      return;
     }
     if (shareBtn) shareBtn.dataset.copied = 'true';
     window.clearTimeout(shareFeedbackTimer);
@@ -555,35 +561,25 @@ function bootstrap(): void {
     );
   }
 
-  window.addEventListener(
-    'pagehide',
-    () => {
-      clearIdleTimers();
-      window.clearTimeout(manualHintTimer);
-      for (const cleanup of chromeCleanups) cleanup();
-    },
-    { once: true },
-  );
+  const onPointerMove = (e: PointerEvent) => {
+    noteActivity(e);
+    // Cursor physics/refraction only track fine pointers (mouse/pen);
+    // touch movement never feeds the effects.
+    if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
+      canvasEngine.setPointer(e.clientX, e.clientY, true);
+    }
+  };
+  window.addEventListener('pointermove', onPointerMove, { passive: true });
+  chromeCleanups.push(() => window.removeEventListener('pointermove', onPointerMove));
 
-  window.addEventListener(
-    'pointermove',
-    (e) => {
-      noteActivity(e);
-      // Cursor physics/refraction only track fine pointers (mouse/pen);
-      // touch movement never feeds the effects.
-      if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
-        canvasEngine.setPointer(e.clientX, e.clientY, true);
-      }
-    },
-    { passive: true },
-  );
-
-  window.addEventListener('pointerleave', () => {
+  const onPointerLeave = () => {
     canvasEngine.clearPointer();
-  });
+  };
+  window.addEventListener('pointerleave', onPointerLeave);
+  chromeCleanups.push(() => window.removeEventListener('pointerleave', onPointerLeave));
 
   // Click / tap sky during thunderstorm triggers a lightning bolt above that X
-  window.addEventListener('pointerdown', (e) => {
+  const onPointerDown = (e: PointerEvent) => {
     noteActivity(e);
     const target = e.target as HTMLElement | null;
     if (target?.closest('button, a, #globe-modal, #weather-test-panel, header, footer')) {
@@ -593,11 +589,13 @@ function bootstrap(): void {
     if (eff.condition === 'thunderstorm') {
       canvasEngine.triggerLightning(e.clientX);
     }
-  });
+  };
+  window.addEventListener('pointerdown', onPointerDown);
+  chromeCleanups.push(() => window.removeEventListener('pointerdown', onPointerDown));
 
   // No custom keyboard shortcuts for wallpaper controls (pointer/touch
   // only); Escape keeps its pre-existing modal/panel dismissal role.
-  window.addEventListener('keydown', (e) => {
+  const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return;
     const target = e.target as HTMLElement | null;
     if (typeof target?.closest === 'function' && target.closest('input, textarea, [contenteditable]')) {
@@ -605,9 +603,13 @@ function bootstrap(): void {
     }
     if (globeModal.openState) globeModal.close();
     testPanel.toggle(false);
-  });
+  };
+  window.addEventListener('keydown', onKeyDown);
+  chromeCleanups.push(() => window.removeEventListener('keydown', onKeyDown));
 
   // Main Animation & Real-Time Loop
+  let disposed = false;
+  let rafId = 0;
   let lastTs = performance.now();
   let lastHudSec = -1;
   let hudDirty = true;
@@ -728,10 +730,12 @@ function bootstrap(): void {
       });
     }
 
-    requestAnimationFrame(frame);
+    if (!disposed) {
+      rafId = requestAnimationFrame(frame);
+    }
   };
 
-  requestAnimationFrame(frame);
+  rafId = requestAnimationFrame(frame);
 
   // Initial location detection & live weather fetch
   void selectMyLocation();
@@ -744,7 +748,7 @@ function bootstrap(): void {
   });
 
   // Fallback for browsers (e.g. Safari) that don't fire permissions.onchange reliably
-  window.addEventListener('focus', () => {
+  const onWindowFocus = () => {
     if (
       !state.location.isCurrentLocation ||
       state.location.source === 'gps' ||
@@ -761,11 +765,27 @@ function bootstrap(): void {
         }
       })
       .catch(() => {});
-  });
+  };
+  window.addEventListener('focus', onWindowFocus);
+  chromeCleanups.push(() => window.removeEventListener('focus', onWindowFocus));
 
-  setInterval(() => {
+  const weatherRefreshTimer = window.setInterval(() => {
     void syncWeatherForCurrentLocation();
   }, WEATHER_REFRESH_MS);
+
+  window.addEventListener(
+    'pagehide',
+    () => {
+      disposed = true;
+      cancelAnimationFrame(rafId);
+      clearInterval(weatherRefreshTimer);
+      clearIdleTimers();
+      window.clearTimeout(manualHintTimer);
+      for (const cleanup of chromeCleanups) cleanup();
+      canvasEngine.dispose();
+    },
+    { once: true },
+  );
 }
 
 if (document.readyState === 'loading') {

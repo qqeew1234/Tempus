@@ -189,12 +189,23 @@ export class HudController {
     if (syncLabel) {
       if (input.engineLoading) {
         syncLabel.textContent = pack.engineLoadingLabel;
+        syncLabel.dataset.state = 'loading';
+      } else if (input.weatherFailed && !input.weather) {
+        syncLabel.textContent = pack.weatherError;
+        syncLabel.dataset.state = 'error';
       } else if (input.weather) {
         const t = input.weather.fetchedAt;
         const hhmm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
-        syncLabel.textContent = pack.syncLive(hhmm);
+        if (input.weatherFailed) {
+          syncLabel.textContent = `${pack.syncLive(hhmm)} · !`;
+          syncLabel.dataset.state = 'error';
+        } else {
+          syncLabel.textContent = pack.syncLive(hhmm);
+          delete syncLabel.dataset.state;
+        }
       } else {
-        syncLabel.textContent = 'LIVE';
+        syncLabel.textContent = pack.loadingWeather;
+        syncLabel.dataset.state = 'loading';
       }
     }
   }
@@ -223,22 +234,28 @@ export class HudController {
   private copySwatch(btn: HTMLButtonElement): void {
     const hex = btn.dataset.hex;
     if (!hex) return;
+    if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
+    let writePromise: Promise<void>;
     try {
-      void navigator.clipboard?.writeText(hex).catch(() => {});
+      writePromise = navigator.clipboard.writeText(hex);
     } catch {
-      // Clipboard unavailable (insecure context): still show the feedback.
+      return;
     }
-    const label = btn.querySelector('.swatch-hex');
-    if (label) label.textContent = I18N[this.lastLang].copiedLabel;
-    btn.dataset.copied = 'true';
-    const prevTimer = this.copyTimers.get(btn);
-    if (prevTimer !== undefined) window.clearTimeout(prevTimer);
-    const timer = window.setTimeout(() => {
-      if (label) label.textContent = hex;
-      delete btn.dataset.copied;
-      this.copyTimers.delete(btn);
-    }, 1200);
-    this.copyTimers.set(btn, timer);
+    void writePromise
+      .then(() => {
+        const label = btn.querySelector('.swatch-hex');
+        if (label) label.textContent = I18N[this.lastLang].copiedLabel;
+        btn.dataset.copied = 'true';
+        const prevTimer = this.copyTimers.get(btn);
+        if (prevTimer !== undefined) window.clearTimeout(prevTimer);
+        const timer = window.setTimeout(() => {
+          if (label) label.textContent = hex;
+          delete btn.dataset.copied;
+          this.copyTimers.delete(btn);
+        }, 1200);
+        this.copyTimers.set(btn, timer);
+      })
+      .catch(() => {});
   }
 
   private setText(id: string, value: string): void {
